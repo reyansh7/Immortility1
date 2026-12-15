@@ -717,10 +717,11 @@ class GatewaySupervisor:
             pid, created = int(record["pid"]), int(record["created"])
             image = str(record["image"])
             # The recorded image must be the Hermes interpreter this supervisor launches.
-            expected = os.path.normcase(str(Path(self._python()).parent))
+            expected = self._python().resolve(strict=True)
         except (OSError, ValueError, KeyError, TypeError, BrokerError):
             return False
-        if not image or not os.path.normcase(image).startswith(expected):
+        if not image or Path(image) != expected:
+            self._clear_owner_record()
             return False
         if not terminate_recorded_tree(pid, created, image):
             self._clear_owner_record()

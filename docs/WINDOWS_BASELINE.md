@@ -1,0 +1,29 @@
+# Windows baseline and engineering checklist
+
+16 December 2026 · follow-up to [the audit](STATE_AUDIT.md). Status describes local evidence only.
+
+| Work | Status | Evidence and limits |
+|---|---|---|
+| MCP startup | verified | All 1,787 available hashes match. The SDK client Git blob is LF and its approved working bytes are CRLF. The lockfile requires LF. Explicit attributes reproduce both without changing a pin. The broker creates the scratch parent before starting a worker. |
+| Gateway ownership | verified | 12 supervision cases passed. The executable reported by Windows is the physical path even when the interpreter launches through a junction. Compare the resolved executable exactly, reject stale records and retain the PID, creation time and live image checks. This suite uses a fixture child process. |
+| Desktop and model validation | integrated | No unattended desktop result or provider qualification follows from these tests. Use the separate canary procedures in the audit. |
+
+Run from a separate checkout with the dependency environments listed in the audit.
+
+```powershell
+git ls-files --eol -- integrations/mcp-standard/sdk_client.py config/mcp-requirements.lock
+.\.venv\Scripts\python.exe scripts/check-pinned-hashes.py
+.\.venv\Scripts\python.exe -m pytest -q services/broker/tests/test_standard_mcp.py services/broker/tests/test_sdk_diagnostics.py services/broker/tests/test_workflows.py services/broker/tests/test_m17_supervision.py services/broker/tests/test_hermes_gateway.py
+```
+
+The checker skips missing files. The explicit bridge test also exercises the worker interpreter and script pins. Prepare reviewed worker environments first. Never regenerate manifests to make a mismatch disappear.
+
+## Branch boundaries
+
+| Checkout | Role | Disposition |
+|---|---|---|
+| main c98ad22 → feat/benchmarks e2f62eb | Windows broker, pinned Hermes and M2 | Repair and measure this path |
+| v1/desktop-actions ff16e7a and codex/v1-completion 90c6349 | Divergent desktop work including foreground typing, provider evidence and separate consent logic | Preserve separately. No claim that its controls or capabilities are present on main |
+| core/autonomous-session d1707d7 plus local work | CORE policy sandbox, verifier, split guards, research notes and training | Leave unchanged. Its ten-week roadmap governs model experiments. The local Week 1 note records a laptop round trip and leaves the 4B Kaggle checkpoint open |
+
+The benchmark work here exercises the production broker boundary. CORE's sandbox evaluates policies on research tasks. Neither runtime smoke tests nor scripted fixture passes are training, gate, confirmation or sealed evidence. No research data is imported into the broker checkout.

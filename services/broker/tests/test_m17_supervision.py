@@ -194,6 +194,17 @@ async def test_crash_between_turns_restarts_with_a_bound(supervisor):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Process identity uses Windows creation times.")
+async def test_orphan_recovery_rejects_similarly_named_image(supervisor, monkeypatch):
+    supervisor._owner_record().write_text(
+        json.dumps({"pid": 1, "created": 1, "image": str(Path(sys.executable).resolve()) + ".old"})
+    )
+    monkeypatch.setattr(
+        process_owner, "terminate_recorded_tree", lambda *_: pytest.fail("wrong executable")
+    )
+    assert not await supervisor._reclaim_orphan()
+    assert not supervisor._owner_record().exists()
+
+
 async def test_orphan_from_a_crashed_broker_is_reclaimed_by_identity(supervisor, tmp_path):
     await supervisor.start()
     orphan = supervisor.process

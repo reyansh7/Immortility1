@@ -118,7 +118,12 @@ async def sdk_request(
     env.update(
         PYTHONUTF8="1", PYTHONUNBUFFERED="1", HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1"
     )
-    with tempfile.TemporaryDirectory(prefix="mcp-", dir=ROOT / ".cache") as directory:
+    scratch = ROOT / ".cache"
+    try:
+        scratch.mkdir(exist_ok=True)
+    except OSError as exc:
+        raise BrokerError("mcp_unavailable", "SDK scratch directory unavailable.", 503) from exc
+    with tempfile.TemporaryDirectory(prefix="mcp-", dir=scratch) as directory:
         env.update(USERPROFILE=directory, APPDATA=directory, LOCALAPPDATA=directory)
         process, owner = await spawn_owned(
             str(python),
