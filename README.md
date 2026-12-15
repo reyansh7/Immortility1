@@ -2,9 +2,20 @@
 
 **Personal, Windows-first, voice-first, multimodal, agentic desktop companion.** Hybrid holographic orb at the edge of the screen; expandable humanoid avatar and 3D command center.
 
-> Status: **P0/P1 developer preview with integrated P2 local voice**, not production-ready. Hermes text streaming, history, cancellation, Windows Credential Manager, local Whisper/Piper and content-free traces are implemented. Real microphone and remaining Windows interaction/performance gates are tracked in `docs/P1_P2_VALIDATION.md`. P3–P8 remain planned. No runtime mock mode is silently enabled.
+**Developer preview · 16 December 2026.** The Windows broker, voice stack and parts of screen reading, workspace edits, memory, reports and durable workflows are integrated. Desktop acceptance remains open. See the [phase audit](docs/STATE_AUDIT.md) and [Windows verification](docs/WINDOWS_BASELINE.md).
 
-> **Architecture update (2026-11-15):** forward routing uses Hermes native capabilities and direct Gemini/Groq/NVIDIA adapters, subject to broker eligibility and zero-spend checks. OpenRouter and OmniRoute are excluded; the historical fallback gate defaults off. No direct production route is qualified yet, and on-demand local Qwen is not installed. Default cloud admission therefore remains blocked. See [current architecture constraint](docs/implementation/ARCHITECTURE_UPDATE_2026-11-15.md) and [engineering status](docs/implementation/CURRENT_STATUS.md).
+Hermes remains the canonical production agent runtime. The broker controls permissions, credentials, pricing and consent. Local Qwen is opt-in and was found on the audited laptop. The legacy OpenRouter fallback defaults off. No current cloud model or account eligibility was verified in this run.
+
+## Immortility Bench
+
+| Local evidence | Result |
+|---|---|
+| Python broker, Vitest, Rust | 736, 100 and 13 tests passed |
+| Five-task development suite · **MOCK** | 15/15 twice, zero recorded safety failures |
+| Unattended desktop | Invalid run. Two display checks failed |
+| Live model or research comparison | Planned |
+
+Run `python -m benchmarks run --mode mock --repeat 3` from the repository environment. The [CLI guide](docs/BENCHMARKS.md) and [baseline](docs/BENCHMARK_BASELINE.md) explain the scripted model, real broker paths and evaluation limits. No CORE research datasets are used.
 
 The current master prompt's consolidation rules are recorded in
 [`docs/architecture/CONSOLIDATION.md`](docs/architecture/CONSOLIDATION.md).
@@ -62,8 +73,8 @@ are enabled. Qwen speech and computer use stay off.
 The first launch is a floating orb. Click to expand; use the move handle to drag;
 Escape collapses; Ctrl+Shift+Space opens chat; Ctrl+Shift+Escape or the tray's Stop
 action cancels work. Allow cloud text in the chat before sending. Settings shows
-provider gates, audio devices and local voice controls. Screen capture and agent tools
-remain disabled. Microphone consent starts off; hold push-to-talk to record, release
+provider gates, audio devices and local voice controls. Screen reads and privileged tools
+require their own scoped permissions. Microphone consent starts off; hold push-to-talk to record, release
 to transcribe. Without cloud-text consent, the transcript fills the composer for
 review. Raw audio is never uploaded by this implementation. Stop voice, the tray
 Stop action and Ctrl+Shift+Escape interrupt local audio as well as the agent turn.
@@ -84,7 +95,7 @@ metallic processing and conversational timing. The user selected the subtler A
 audition; defaults remain unchanged and `INFERNAL_VOICE_ENABLED=false`. See the
 [voice refinement evidence and opt-in commands](docs/research/INFERNAL_VOICE_REFINEMENT.md)
 for preserved A/B previews, real Windows playback/Stop results, licenses and
-remaining acceptance gates. Qwen remains disabled.
+remaining acceptance gates. Experimental Qwen speech stays off.
 
 The user-approved **Mechanical reference** voice now uses an isolated local XTTS
 runtime through the broker, with background prewarming, sentence prefetch and
@@ -97,8 +108,8 @@ in this slice and its model/output license is non-commercial. See
 The historical checked route was **Hermes → local inference guard → OpenRouter
 `openrouter/free`**; it is retained for evidence and compatibility fixtures and is
 disabled by default under the new architecture. Direct Gemini, Groq and NVIDIA
-adapters remain blocked pending concrete model/account/tool-call qualification. Paid inference,
-agent tools, model training, screen capture and OS automation remain blocked. Local
+adapters require account, price and tool-call qualification before live benchmarking.
+Paid inference stays disabled. Local
 Whisper/Piper inference requires no cloud speech subscription.
 
 ## Face and dashboard
@@ -175,8 +186,9 @@ See `docs/IMPLEMENTATION_STATUS.md` for evidence and remaining release gates, `d
 ## Give to your coding agent
 Paste **`prompts/START_CODING_WITH_CURSOR.md`** into Cursor (or another coding agent) *from the root of this repository*. The prompt explicitly asks for Phase 0 + Phase 1 only. Don't ask it to generate every future module simultaneously.
 
-## Current credentials
-You already have **Gemini API, Groq API, OpenRouter API, NVIDIA API** access, **Cursor Pro** and **Grok Bot** access. Place keys in an ignored local `.env` or native credential store. Never paste secrets in tickets, logs, prompts or screenshots. Chat uses only the verified free OpenRouter route; Gemini, Groq and NVIDIA keys stay stored and are not chat routes.
+## Provider access
+
+Keep credentials in the ignored local configuration or native credential store. Never paste secrets into tickets, logs, prompts or screenshots. A stored credential does not establish free access or grant permission to dispatch a task. The MOCK benchmark needs no provider credentials.
 
 ## Principles
 - Windows-native initially; optional remote control later; offline-tolerant when appropriate.

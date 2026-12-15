@@ -2,6 +2,8 @@
 
 **Rule: finish vertical slice and verify acceptance tests before starting the next stage.** Phases below define incremental integration, not promises that every module must be live immediately. `P0` and `P1` are the initial coding-agent assignment.
 
+**16 December 2026 evidence update.** [The audit](docs/STATE_AUDIT.md) maps features to P0–P8. [Windows checks](docs/WINDOWS_BASELINE.md) verify the offline broker and toolchain. P1/P2 desktop and live interaction acceptance remain open. P3–P7 have partial integrations and P8 release work remains planned. The [five-task MOCK baseline](docs/BENCHMARK_BASELINE.md) is a development check only. The separate ten-week CORE research roadmap governs scientific experiments and promotion criteria.
+
 ## P0 — Foundations, policy and deterministic tests
 - Verify Windows toolchain and official API surfaces; decide Hermes HTTP vs TUI gateway. Document exact commands.
 - Create pnpm workspace + Python workspace, local broker, typed shared JSON schemas and consistent event IDs.
