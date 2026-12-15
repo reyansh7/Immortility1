@@ -43,7 +43,9 @@ def test_hook_failures_never_authorize_a_tool(payload, flags, expected):
     assert authorize_call("clock.now.v1", "observer", payload, **flags) == expected
     assert authorize_call("browser.navigate", "assisted", {"action": "allow"}) == "deny"
     if expected == "deny":
-        assert guard_directive("clock.now.v1", "observer", hook=payload, **flags)["action"] == "block"
+        assert (
+            guard_directive("clock.now.v1", "observer", hook=payload, **flags)["action"] == "block"
+        )
 
 
 def _fake_gateway() -> FastAPI:
@@ -97,7 +99,9 @@ async def test_one_gateway_is_reused_and_a_stop_cancels_the_run():
         assert gateway.starts == 1 and gateway.reuses == 1
         gateway.active_run = "run_2"
         await gateway.cancel()
-        status = await client.get("/v1/runs/run_2", headers={"Authorization": "Bearer local-test-key"})
+        status = await client.get(
+            "/v1/runs/run_2", headers={"Authorization": "Bearer local-test-key"}
+        )
         assert status.json()["status"] == "cancelled"
         await gateway.shutdown()
         assert gateway.ready is False
@@ -117,7 +121,11 @@ async def test_an_unready_gateway_is_not_marked_warm():
         gateway = WarmGateway("http://hermes", "local-test-key", client)
         with pytest.raises(BrokerError) as caught:
             await gateway.ensure()
-        assert caught.value.code == "hermes_unavailable" and gateway.ready is False and gateway.starts == 0
+        assert (
+            caught.value.code == "hermes_unavailable"
+            and gateway.ready is False
+            and gateway.starts == 0
+        )
 
 
 def test_authorize_route_denies_a_crashed_hook(tmp_path):

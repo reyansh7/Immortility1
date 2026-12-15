@@ -55,7 +55,9 @@ from .direct_chat import DirectChat
 from .pointer import MoveCursorRequest, move_cursor, parse_pointer_command
 from .pointer import describe as describe_pointer
 from .providers import LOCAL_CONTEXT_TOKENS
-from .hermes_gateway import authorize_call
+from .hermes_gateway import GatewaySupervisor, authorize_call
+from .memory_v1 import MemoryStore
+from .simulated import SimulatedRoute, SimulatedUpstream
 from .permission_policy import govern
 from .policy import MODEL, guard_secret_egress, inference_payload
 from .providers import (
@@ -376,7 +378,7 @@ class Engine:
         self.token_cap = 4000
         self.registry = ModelRegistry(store.db, settings)
         self.model_selection = ModelSelection()
-        self.model_route: ModelOffer | None = None
+        self.model_route: ModelOffer | SimulatedRoute | None = None
         self.route_identity = ""
         self.inference_deadline = 0.0
         self.approvals: dict[str, tuple[str, float]] = {}
@@ -401,7 +403,8 @@ class Engine:
         self.warmup_ms: float | None = None
         self.warmup_error: str | None = None
         self.warmup_task: Any = None
-        self.memory: Any = None  # memory_v1.MemoryStore when enabled (P3)
+        self.memory: MemoryStore | None = None
+        self.supervisor: GatewaySupervisor | None = None
         from .screen_target import ScreenAccess
 
         self.screen_access = ScreenAccess()  # P4 privacy indicator state (counts only)
@@ -1181,10 +1184,12 @@ class Engine:
         if isinstance(self.runtime, Hermes) or getattr(
             self.runtime, "accepts_broker_schemas", False
         ):
-            self.runtime.response_length = task["input"].get("response_length", "normal")
-            self.runtime.broker_schemas = self.gateway.discover(tuple(approved))
+            setattr(self.runtime, "response_length", task["input"].get("response_length", "normal"))
+            setattr(self.runtime, "broker_schemas", self.gateway.discover(tuple(approved)))
             if getattr(self.runtime, "accepts_broker_schemas", False):
-                self.runtime.idempotency_key = str(task["input"].get("request_id", ""))[:255]
+                setattr(
+                    self.runtime, "idempotency_key", str(task["input"].get("request_id", ""))[:255]
+                )
                 binding = run_binding.task_binding(self.run_binding_secret, task_id)
                 self.run_bindings[task_id] = binding
                 if hasattr(self.runtime, "run_binding"):
@@ -1208,7 +1213,10 @@ class Engine:
                 not self.screen_local_ready()
                 or isinstance(self.runtime, Hermes)
                 or getattr(self.runtime, "accepts_broker_schemas", False)
-                or (isinstance(self.runtime, DirectChat) and self.model_route.provider != "local")
+                or (
+                    isinstance(self.runtime, DirectChat)
+                    and (self.model_route is None or self.model_route.provider != "local")
+                )
             ):
                 # Re-checked at run time: the mode may have changed since admission, and
                 # only a tool-free local runtime may see screen text.
@@ -1218,7 +1226,7 @@ class Engine:
                     409,
                 )
             if asks_identity(content) and local_choice is None:
-                offer = self.model_route or self.registry.choose(
+                identity_route = self.model_route or self.registry.choose(
                     self.model_selection,
                     Requirements(
                         task_class="FAST_CHAT",
@@ -1228,7 +1236,7 @@ class Engine:
                         deadline=self.inference_deadline,
                     ),
                 )
-                text = identity_text(offer.provider, offer.model_id)
+                text = identity_text(identity_route.provider, identity_route.model_id)
                 self.store.event(task_id, "message.delta", {"text": text})
                 self.store.state(task_id, "verifying")
                 self.store.state(
@@ -1237,7 +1245,7 @@ class Engine:
                     result={
                         "text": text,
                         "provider": "local",
-                        "model": offer.model_id,
+                        "model": identity_route.model_id,
                         **local_billing(),
                     },
                 )
@@ -1620,15 +1628,15 @@ class Engine:
                 self._finish_interrupted(task_id, "cancelled", locals().get("text", ""))
             raise
         except ExceptionGroup as group:
-            error = group.exceptions[0]
-            if isinstance(error, ExceptionGroup) and error.exceptions:
-                error = error.exceptions[0]
-            self._after_error(task_id, error, locals().get("text", ""))
+            cause = group.exceptions[0]
+            if isinstance(cause, ExceptionGroup) and cause.exceptions:
+                cause = cause.exceptions[0]
+            self._after_error(task_id, cause, locals().get("text", ""))
         except Exception as error:
             self._after_error(task_id, error, locals().get("text", ""))
         finally:
             self.inference_allowed = False
-            if self.model_route is not None:
+            if isinstance(self.model_route, ModelOffer):
                 current = self.store.get(task_id)
                 details = self.store.ledger.details(task_id)
                 if any(
@@ -2349,8 +2357,6 @@ def create_app(
     audit.addHandler(audit_handler)
     supervisor = None
     if factory is None and settings.hermes_0232_gateway:
-        from .hermes_gateway import GatewaySupervisor
-
         supervisor = GatewaySupervisor(settings, base_url)
 
     def default_runtime() -> Runtime:
@@ -2360,8 +2366,6 @@ def create_app(
 
     engine = Engine(store, factory or default_runtime, settings)
     if settings.memory_v1_enabled:
-        from .memory_v1 import MemoryStore
-
         embedder = None
         if settings.memory_embeddings_model:
             from .memory_embed import LoopbackEmbedder
@@ -3362,7 +3366,7 @@ def create_app(
         return {"deleted": store.forget(body.session_id, body.task_id)}
 
     # ---- P3 memory v1 (enabled per data dir). All writes here are the user's own actions.
-    def _memory() -> Any:
+    def _memory() -> MemoryStore:
         if engine.memory is None:
             raise BrokerError("not_found", "Memory v1 is not enabled.", 404)
         return engine.memory
@@ -3909,8 +3913,6 @@ def create_app(
             deadline=engine.inference_deadline,
         )
         if engine.model_route is None and settings.simulated_inference:
-            from .simulated import SimulatedRoute
-
             engine.model_route = SimulatedRoute()
             engine.route_identity = "simulated-local"
             store.ledger.bind_route(
@@ -3961,12 +3963,14 @@ def create_app(
                 },
             )
         route = engine.model_route
+        if settings.simulated_inference != isinstance(route, SimulatedRoute):
+            raise BrokerError("inference_closed", "Inference mode changed during the task.", 403)
         if route.provider == "local" and not local_reserved:
             reserve_local_template()
             need = dataclasses.replace(need, context_tokens=input_tokens + payload["max_tokens"])
         dispatch_identity = engine.route_identity
         if (
-            not settings.simulated_inference
+            isinstance(route, ModelOffer)
             and credential_identity(settings, route.provider) != engine.route_identity
         ):
             raise BrokerError(
@@ -3974,7 +3978,9 @@ def create_app(
                 "Provider credential changed during the task; no account switch permitted.",
                 403,
             )
-        rejection = None if settings.simulated_inference else engine.registry.rejection(route, need)
+        rejection = (
+            None if isinstance(route, SimulatedRoute) else engine.registry.rejection(route, need)
+        )
         if rejection:
             raise BrokerError(
                 "route_unavailable", "Selected route is no longer eligible: " + rejection, 403
@@ -4013,7 +4019,7 @@ def create_app(
             )
 
         try:
-            if settings.simulated_inference:
+            if isinstance(route, SimulatedRoute):
                 store.event(
                     task_id,
                     "audit.notice",
@@ -4077,13 +4083,12 @@ def create_app(
             or engine.active != task_id
             or engine.inference_key != grant_key
             or (
-                not settings.simulated_inference
+                isinstance(route, ModelOffer)
                 and credential_identity(settings, route.provider) != dispatch_identity
             )
             or time.time() >= engine.inference_deadline
             or (
-                not settings.simulated_inference
-                and engine.registry.rejection(route, need) is not None
+                isinstance(route, ModelOffer) and engine.registry.rejection(route, need) is not None
             )
         ):
             store.ledger.settle(call_id, None, sent=False)
@@ -4091,9 +4096,10 @@ def create_app(
             raise BrokerError(
                 "inference_closed", "Inference grant was revoked during preflight.", 403
             )
+        upstream: SimulatedUpstream | httpx.Response
         try:
-            if settings.simulated_inference:
-                from .simulated import SimulatedUpstream, scripted_pieces, turn_diagnostics
+            if isinstance(route, SimulatedRoute):
+                from .simulated import scripted_pieces, turn_diagnostics
 
                 current = str(store.get(task_id)["input"].get("content", ""))
                 store.event(
@@ -4127,12 +4133,13 @@ def create_app(
                 engine.provider_error = issue
             raise issue from None
         if upstream.status_code != 200:
-            engine.registry.failure(
-                route,
-                upstream.status_code,
-                upstream.headers.get("retry-after"),
-                credential=dispatch_identity,
-            )
+            if isinstance(route, ModelOffer):
+                engine.registry.failure(
+                    route,
+                    upstream.status_code,
+                    upstream.headers.get("retry-after"),
+                    credential=dispatch_identity,
+                )
             try:
                 await upstream.aclose()
             finally:
@@ -4395,6 +4402,7 @@ def create_app(
                             engine.active == task_id
                             and engine.inference_key == grant_key
                             and engine.provider_error is not None
+                            and isinstance(route, ModelOffer)
                         ):
                             engine.registry.failure(route, 503, credential=dispatch_identity)
                         try:

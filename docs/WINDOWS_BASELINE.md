@@ -27,3 +27,16 @@ The checker skips missing files. The explicit bridge test also exercises the wor
 | core/autonomous-session d1707d7 plus local work | CORE policy sandbox, verifier, split guards, research notes and training | Leave unchanged. Its ten-week roadmap governs model experiments. The local Week 1 note records a laptop round trip and leaves the 4B Kaggle checkpoint open |
 
 The benchmark work here exercises the production broker boundary. CORE's sandbox evaluates policies on research tasks. Neither runtime smoke tests nor scripted fixture passes are training, gate, confirmation or sealed evidence. No research data is imported into the broker checkout.
+## Static checks and host regression
+
+**verified** on this checkout with the linked dependencies. The clean Git index export matched both MCP pins. The complete broker run passed 736 tests after the typing repairs, including the new malformed pointer receipt case. There was one Starlette/AnyIO deprecation warning. Strict mypy passed 62 source files. Ruff lint, TypeScript, ESLint, Prettier, 100 Vitest tests and 13 Rust tests passed. The offline release build embedded 4/4 assets, with a Vite large-chunk warning. No change to compiler strictness, runtime eligibility or tool policy was required.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m mypy services/broker/src
+.\.venv\Scripts\python.exe -m ruff check services/broker services/tts
+.\.venv\Scripts\python.exe -m ruff format --check services/broker services/tts
+pnpm test
+pnpm check
+cargo test --offline --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+```

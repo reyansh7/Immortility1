@@ -30,6 +30,7 @@ with the row's content on delete/supersede.
 
 from __future__ import annotations
 
+import builtins
 import json
 import math
 import re
@@ -406,7 +407,7 @@ class MemoryStore:
         ).fetchall()
         return [self.delete(str(row["id"]))["id"] for row in rows]
 
-    def forget_matching(self, text: str, project_id: str = "") -> list[dict[str, Any]]:
+    def forget_matching(self, text: str, project_id: str = "") -> builtins.list[dict[str, Any]]:
         """'Forget my X' → delete active items in that slot (or exact text)."""
         slot = subject_of(text)
         rows = []
@@ -433,8 +434,9 @@ class MemoryStore:
 
     def list(
         self, *, status: str | None = None, category: str | None = None, limit: int = 200
-    ) -> list[dict[str, Any]]:
-        sql, args = "SELECT * FROM memory_items WHERE 1=1", []
+    ) -> builtins.list[dict[str, Any]]:
+        sql = "SELECT * FROM memory_items WHERE 1=1"
+        args: builtins.list[str] = []
         if status:
             sql, args = sql + " AND status=?", [*args, status]
         if category:
@@ -452,7 +454,7 @@ class MemoryStore:
         limit: int = 5,
         touch: bool = True,
         semantic: bool = True,
-    ) -> list[dict[str, Any]]:
+    ) -> builtins.list[dict[str, Any]]:
         terms = sorted(tokens(query))[:12]
         lexical_rank: dict[str, float] = {}
         rows: dict[str, dict[str, Any]] = {}
@@ -511,8 +513,8 @@ class MemoryStore:
             )
             if similarity:
                 cosine = similarity.get(item["id"], 0.0)
-                semantic = max(0.0, (cosine - SEMANTIC_FLOOR) / (1.0 - SEMANTIC_FLOOR))
-                score = 0.30 * lexical + 0.20 * overlap + 0.30 * semantic + prior
+                semantic_score = max(0.0, (cosine - SEMANTIC_FLOOR) / (1.0 - SEMANTIC_FLOOR))
+                score = 0.30 * lexical + 0.20 * overlap + 0.30 * semantic_score + prior
                 item["similarity"] = round(cosine, 4)
             else:
                 score = 0.45 * lexical + 0.35 * overlap + prior
@@ -612,7 +614,7 @@ class MemoryStore:
     # ---------------------------------------------------------------- user turns
     def capture_user_turn(
         self, text: str, *, project_id: str = "", session_id: str = "", task_id: str = ""
-    ) -> list[dict[str, Any]]:
+    ) -> builtins.list[dict[str, Any]]:
         """Remember what the user explicitly states about themselves; act on 'forget'."""
         clean = re.sub(
             r"^(?:actually|correction|update|oh and|also|btw|no)[,:]?\s+",
@@ -688,11 +690,9 @@ class MemoryStore:
         ):
             theirs = tokens(row["body"])
             if theirs and len(mine & theirs) / len(mine | theirs) >= 0.85:
-                if (
-                    subject_of(body)
-                    and subject_of(row["body"])
-                    and subject_of(body)[1] != subject_of(row["body"])[1]
-                ):
+                own_slot = subject_of(body)
+                other_slot = subject_of(row["body"])
+                if own_slot and other_slot and own_slot[1] != other_slot[1]:
                     continue  # same words, different value: a contradiction, not a duplicate
                 return dict(row)
         return None

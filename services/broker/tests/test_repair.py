@@ -10,7 +10,9 @@ from test_workspace import AUTH, TOKEN
 def repo(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
-    (root / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8", newline="\n")
+    (root / "calc.py").write_text(
+        "def add(a, b):\n    return a - b\n", encoding="utf-8", newline="\n"
+    )
     (root / "test_calc.py").write_text(
         "import unittest\nfrom calc import add\n"
         "class T(unittest.TestCase):\n"

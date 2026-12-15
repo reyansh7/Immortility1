@@ -335,7 +335,9 @@ def run_allowlisted_unittest(root: Path, relative: str) -> tuple[int, str]:
         or any(not part.isidentifier() for part in parts)
         or not parts[-1].startswith("test_")
     ):
-        raise BrokerError("tool_denied", "Only one test_*.py module inside the project can run.", 403)
+        raise BrokerError(
+            "tool_denied", "Only one test_*.py module inside the project can run.", 403
+        )
     env = {
         key: os.environ[key]
         for key in ("SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "COMSPEC", "TEMP", "TMP")

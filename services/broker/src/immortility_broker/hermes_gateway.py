@@ -583,7 +583,7 @@ class GatewaySupervisor:
         from .hermes import isolated_config
 
         typed = bool(getattr(self.settings, "typed_tool_schemas_enabled", False))
-        outputs = {
+        outputs: dict[str, dict[str, Any]] = {
             "clock.now.v1": {"timestamp": {}, "utc": {}, "local": {}},
             "arithmetic.multiply.v1": {"result": {}},
             "project.outline.v1": {},
@@ -769,7 +769,7 @@ class GatewaySupervisor:
                 "gateway",
                 "run",
             )
-            spawned = dict(
+            spawned: dict[str, Any] = dict(
                 cwd=str(self.home),
                 env=self._environment(),
                 stdin=subprocess.DEVNULL,

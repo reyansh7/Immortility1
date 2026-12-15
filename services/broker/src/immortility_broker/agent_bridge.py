@@ -193,7 +193,9 @@ def validate_calls(calls: Any, names: list[str]) -> list[dict[str, Any]]:
                 raise ValueError
             reason = "capability_arguments"
             try:
-                capability_input(proposal.capability).model_validate(proposal.arguments, strict=True)
+                capability_input(proposal.capability).model_validate(
+                    proposal.arguments, strict=True
+                )
             except ValidationError as error:
                 fields = ",".join(
                     ".".join(str(part) for part in item.get("loc", ())) for item in error.errors()

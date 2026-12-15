@@ -188,8 +188,9 @@ def move_cursor(
                 )
                 backend.set_position(*last)
                 sleep(STEP_S)
-        result["final"] = list(backend.position())
-        result["reached"] = result["aborted"] is None and tuple(result["final"]) == target
+        final = backend.position()
+        result["final"] = list(final)
+        result["reached"] = result["aborted"] is None and final == target
         result["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
         return result
     finally:
@@ -205,7 +206,10 @@ def describe(result: dict[str, object]) -> str:
             "stopped": "it was stopped",
         }
         return f"Pointer move cancelled: {reasons.get(str(result['aborted']), 'stopped')}."
-    x, y = result["final"]  # type: ignore[misc]
+    final = result["final"]
+    if not isinstance(final, list) or len(final) != 2:
+        raise ValueError("Missing final pointer coordinates")
+    x, y = final
     note = " (clamped to the screen edge)" if result.get("clamped") else ""
     if not result.get("reached"):
         return f"Pointer moved, but Windows placed it at {x}, {y}."
