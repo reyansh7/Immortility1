@@ -40,3 +40,9 @@ pnpm test
 pnpm check
 cargo test --offline --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
+
+## Trace attribution and native checks
+
+**verified** broker cancellation replay. The initial cancellation benchmark surfaced an execution-trace validation error for a partial answer with no provider binding. A trace now reports an unbound route instead of inferring a model from answer metadata or the provisional OpenRouter default. Bound local and simulated routes are schema-valid. Hermes attribution requires run evidence. Run `python -m pytest -q services/broker/tests/test_broker.py::test_cancel_and_backpressure services/broker/tests/test_voice.py::test_trace_has_stable_attempt_and_no_content`.
+
+**integrated**, Windows acceptance open. The 16 December release canary `7A6DC454` started Hermes 0.23.2 (health 200) with simulated inference. The guarded suite scored 16/18 and marked the run ATTENDED-INVALID with 81 outside-input events and three mode changes. Both plain chat and restart persistence had successful broker states but failed display assertions. The test reported zero orphan processes and a free gateway port at exit. The separate Explain test saw an input age of 11.2 seconds after the wait, below the required 90 seconds, and refused to move the pointer. No live-model score. Reproduce only on a reserved desktop using the audit procedures. No guard was relaxed.

@@ -41,17 +41,20 @@
         "runtime": {
           "enum": [
             "hermes",
+            "unattributed",
             "deterministic"
           ]
         },
         "route": {
           "anyOf": [{"enum": [
             "openrouter/free",
+            "unbound",
+            "simulated/immortility-fixture",
             "arithmetic.add.v1",
             "clock.now.v1",
             "workflow.local.v1",
             "windows.uia.v1"
-          ]}, {"type":"string", "maxLength":160, "pattern":"^(groq|gemini|nvidia|openrouter)/[A-Za-z0-9._:/-]+$"}]
+          ]}, {"type":"string", "maxLength":160, "pattern":"^(groq|gemini|nvidia|openrouter|local)/[A-Za-z0-9._:/-]+$"}]
         }
       }
     },

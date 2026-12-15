@@ -21,24 +21,28 @@ def execution_trace(store: Store, task_id: str) -> dict[str, Any]:
         except BrokerError:
             pass
     usage = store.ledger.details(task_id)
-    route = usage["attempts"][-1]["route"] if usage["attempts"] else "openrouter/free"
-    local = (
-        (task.get("result", {}).get("provider") == "local" and not artifacts)
-        or bool(task["input"].get("no_cloud"))
-        or route in {"arithmetic.add.v1", "clock.now.v1", "workflow.local.v1"}
-    )
-    local_route = task.get("result", {}).get("model") or (
-        "windows.uia.v1"
-        if task["input"]["type"] == "window_observation"
-        else "workflow.local.v1"
-        if task["input"].get("no_cloud")
-        else route
-    )
+    # An attempt can exist without a provider binding, including cancelled streams.
+    # Its provisional route and partial answer are not evidence of a model call.
+    attempt = usage["attempts"][-1] if usage["attempts"] else None
+    route = attempt["route"] if attempt else "unbound"
+    bound = attempt and any(r["attempt_id"] == attempt["id"] for r in usage["routes"])
+    runtime = "unattributed"
+    if task["input"]["type"] == "window_observation":
+        runtime, route = "deterministic", "windows.uia.v1"
+    elif route in {"arithmetic.add.v1", "clock.now.v1", "workflow.local.v1"}:
+        runtime = "deterministic"
+    elif not bound:
+        route = "unbound"
     events = []
     cursor = 0
     while batch := store.events(task_id, cursor):
         events.extend(batch)
         cursor = batch[-1]["sequence"]
+    if runtime == "unattributed" and any(
+        event["type"] == "audit.notice" and event["data"].get("name") == "hermes.run.started"
+        for event in events
+    ):
+        runtime = "hermes"
     transitions = [
         {"state": event["data"]["status"], "timestamp": event["timestamp"]}
         for event in events
@@ -67,8 +71,8 @@ def execution_trace(store: Store, task_id: str) -> dict[str, Any]:
         if usage["attempts"]
         else str(uuid5(NAMESPACE_URL, task_id + ":attempt:1")),
         "agent": {
-            "runtime": "deterministic" if local else "hermes",
-            "route": local_route if local else route,
+            "runtime": runtime,
+            "route": route,
         },
         "modality": task["input"].get("source", "text"),
         "transitions": transitions,
