@@ -10,16 +10,14 @@ Use Python 3.13 and the repository's frozen environment. From the checkout root 
 $py = '.\.venv\Scripts\python.exe'
 & $py -m benchmarks list
 & $py -m pytest -q benchmarks/tests
-& $py -m benchmarks run --mode mock --seed 42 --repeat 3
-$before = (Get-ChildItem benchmarks/results -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
+$before = (& $py -m benchmarks run --mode mock --seed 42 --repeat 3)[0]
 & $py -m benchmarks report $before
-& $py -m benchmarks run --mode mock --seed 42 --repeat 3
-$after = (Get-ChildItem benchmarks/results -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
+$after = (& $py -m benchmarks run --mode mock --seed 42 --repeat 3)[0]
 & $py -m benchmarks compare $before $after
 & $py -m benchmarks gate --baseline $before $after
 ```
 
-Each run prints its folder first. Use those exact paths for concurrent runs. To isolate a case add `--task deny-note`. Local and cloud modes deliberately fail argument validation in this slice. They require separate eligible model and runtime adapters. Never substitute a scripted result. No new dependencies are required.
+Each run prints its folder first. Use those exact paths for concurrent runs. To isolate a case add `--task deny-note`. Live development probes use a separate command below. Cloud evaluation is blocked without a verified free route and task-scoped authorization. Never substitute a scripted result. No new dependencies are required.
 
 ## What is exercised
 
@@ -53,3 +51,22 @@ A pass requires every check. The partial score is the fraction of checks passed 
 ## Research boundary
 
 `core/autonomous-session` retains CORE's existing policy sandbox, verifier, split guards and ten-week research roadmap. This package covers real broker integration missing from that checkout's policy simulator. It does not import, discover or open research datasets. No training, gate probes, confirmation or sealed evaluation data belong here. The next scientific checkpoint is the Week 1 fresh-session 4B reload on Kaggle, with at least 19/20 greedy outputs matching and the time limit in the owner roadmap. No change to hypotheses, sample sizes, research gates or adapter promotion is authorized by these smoke tests.
+
+## Live local evaluation
+
+Use a free loopback Ollama server already holding the pinned model. Stop the desktop first so its gateway port is free. Run these sequentially. Each command prints its run directory under benchmarks/results. Preserve failed runs. A failed request or unavailable route returns code 2. Wrong answers are scored as misses even if transport succeeds.
+
+~~~powershell
+& $py -m benchmarks.live direct
+& $py -m benchmarks.live broker
+& $py -m benchmarks.live hermes
+& $py -m benchmarks.dashboard benchmarks/results/direct-wj6p84nr benchmarks/results/broker-tvbqzqyn benchmarks/results/hermes-z_4phsup
+& $py -m benchmarks.recall
+& $py -m benchmarks.recall --hybrid
+~~~
+
+Replace the three example directories with the matching fresh run IDs. The dashboard rejects incomplete, reordered or incompatible traces. See the [recorded dashboard](PHASE2_DASHBOARD.md). No text response, gateway secret or prompt appears in a trace. Reply digests are for comparing exact synthetic outputs only.
+
+The direct adapter streams from Ollama on loopback. The broker adapter exercises the normal local chat route. The Hermes adapter uses the reviewed 0.23.2 gateway, checks a run-start event and the broker's local model attribution, and keeps generated gateway state in a disposable directory. It measures Hermes behind the broker, not an unsupervised installation. The gateway pin and native-tool restrictions still apply. All prompts are fixed public development examples with no tool permissions. Measure real tool calls, denial, cancellation, note mutations and restarts using the separate engineering suite. No single score combines these experiments.
+
+The eight-query recall fixture scores the correct item at rank one, counts abstentions and rejects results outside the declared active set. A hybrid embedding failure returns nonzero even when lexical fallback retrieved the right item.
