@@ -11,6 +11,15 @@ const entry = (type: string, data: Record<string, string | number>) => ({
 });
 
 suite("timeline", () => {
+  it("distinguishes memory retrieval from model routing", () => {
+    const event = entry("audit.notice", {
+      name: "memory.recalled",
+      count: 2,
+      latency_ms: 4,
+    });
+    expect(phase(event)).toBe("Memory retrieved");
+    expect(describe(event)).toBe("Memory context · 2 items · 4 ms");
+  });
   it("labels execution stages from structured events only", () => {
     expect(phase(entry("task.state", { status: "running" }))).toBe(
       "Request analyzed",

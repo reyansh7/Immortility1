@@ -48,6 +48,8 @@ export function describe(entry: LogEntry): string {
     case "observation.revoked":
       return "Window access ended";
     case "audit.notice":
+      if (d.name === "memory.recalled")
+        return `Memory context · ${String(d.count)} items · ${String(d.latency_ms)} ms`;
       if (typeof d.calls === "number")
         return `Route ${String(d.route_mode ?? "")} · ${d.calls} calls · ${String(d.latency_ms ?? "?")} ms`;
       return `Route plan ${String(d.route_mode ?? "")} · ${String(d.model ?? d.provider ?? "")}`;
@@ -84,6 +86,7 @@ export function phase(entry: LogEntry): string {
     case "task.state":
       return statePhase[String(d.status)] ?? "Task update";
     case "audit.notice":
+      if (d.name === "memory.recalled") return "Memory retrieved";
       return typeof d.calls === "number" ? "Route finished" : "Route selected";
     case "agent.started":
       return "Specialist delegated";

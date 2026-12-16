@@ -365,7 +365,7 @@ class MemoryStore:
             source="user",
             project_id=item["project_id"],
             session_id=item["session_id"],
-            provenance={"corrects": memory_id, **item["provenance"]},
+            provenance={**item["provenance"], "corrects": memory_id},
         )
         if replacement["id"] != memory_id and self.get(memory_id)["status"] == "active":
             with self.db:
@@ -464,15 +464,18 @@ class MemoryStore:
                 for row in self.db.execute(
                     "SELECT m.*, bm25(memory_items_fts) AS rank FROM memory_items_fts f "
                     "JOIN memory_items m ON m.id=f.memory_id WHERE memory_items_fts MATCH ? "
-                    "AND m.status='active' ORDER BY rank LIMIT 64",
-                    (match,),
+                    "AND m.status='active' AND m.project_id IN ('', ?) "
+                    "AND (m.category != 'working' OR (m.session_id = ? AND "
+                    "(m.expires IS NULL OR m.expires='' OR julianday(m.expires)>julianday('now')))) "
+                    "ORDER BY rank LIMIT 64",
+                    (match, project_id, session_id),
                 ).fetchall():
                     item = dict(row)
                     lexical_rank[item["id"]] = item.pop("rank")
                     rows[item["id"]] = item
             except sqlite3.OperationalError:
                 pass
-        similarity = self._similar(query) if semantic else {}
+        similarity = self._similar(query, project_id, session_id) if semantic else {}
         for memory_id, cosine in similarity.items():
             if memory_id not in rows and cosine >= SEMANTIC_MIN:
                 row = self.db.execute(
@@ -571,7 +574,7 @@ class MemoryStore:
             )
         return len(missing)
 
-    def _similar(self, query: str) -> dict[str, float]:
+    def _similar(self, query: str, project_id: str, session_id: str) -> dict[str, float]:
         if self.embedder is None or not query.strip():
             return {}
         self.ensure_vectors()
@@ -581,23 +584,26 @@ class MemoryStore:
         q = found[0]
         rows = self.db.execute(
             "SELECT v.memory_id, v.vec FROM memory_items_vec v JOIN memory_items m "
-            "ON m.id=v.memory_id WHERE m.status='active' AND v.model=? AND v.dim=? LIMIT 5000",
-            (self.embedder.model, len(q)),
+            "ON m.id=v.memory_id WHERE m.status='active' AND v.model=? AND v.dim=? "
+            "AND m.project_id IN ('', ?) AND (m.category != 'working' OR m.session_id=?) LIMIT 5000",
+            (self.embedder.model, len(q), project_id, session_id),
         ).fetchall()
         return {r["memory_id"]: memory_embed.dot(q, memory_embed.unpack(r["vec"])) for r in rows}
 
     def context_block(
         self, query: str, *, project_id: str = "", session_id: str = "", limit_chars: int = 900
-    ) -> str:
-        """Prompt block of recalled memory, always labelled as data."""
+    ) -> tuple[str, builtins.list[dict[str, Any]]]:
+        """Return only references actually packed into the bounded prompt."""
         lines, used = [], 0
+        references = []
         for item in self.search(query, project_id=project_id, session_id=session_id, limit=8):
             line = f"[{item['category']}|{item['source']}|{item['confidence']:.2f}] {item['body']}"
             if used + len(line) > limit_chars:
                 break
             lines.append(line)
+            references.append({key: item[key] for key in ("id", "category", "source", "score")})
             used += len(line) + 1
-        return "\n".join(lines)
+        return "\n".join(lines), references
 
     def stats(self) -> dict[str, Any]:
         rows = self.db.execute(
