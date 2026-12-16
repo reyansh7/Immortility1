@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Protocol, TypedDict
 
@@ -49,7 +50,12 @@ class BrokerMock:
         {"clock.now.v1", "list", "read", "patch", "approval", "restart", "memory", "cancel"}
     )
 
+    def __init__(self, *, profile: bool = False):
+        self.profile = profile
+        self.timings: dict[str, float] = {}
+
     def execute(self, request: Request, seed: int) -> Observation:
+        self.timings.clear()
         # The workspace and broker SQLite database are disposable even on timeout.
         with tempfile.TemporaryDirectory(prefix="immortility-bench-") as scratch:
             env = {
@@ -67,8 +73,12 @@ class BrokerMock:
                 LOCALAPPDATA=scratch,
                 APPDATA=scratch,
             )
+            command = [sys.executable, "-m", "benchmarks.worker", str(seed)]
+            if self.profile:
+                command.append("--profile")
+            started = time.monotonic()
             result = subprocess.run(
-                [sys.executable, "-m", "benchmarks.worker", str(seed)],
+                command,
                 cwd=scratch,
                 input=request.model_dump_json().encode(),
                 capture_output=True,
@@ -76,5 +86,17 @@ class BrokerMock:
                 env=env,
                 check=True,
             )
+            returned = time.monotonic()
             payload = json.loads(result.stdout)
+            if self.profile:
+                stages = payload["stages_ms"]
+                # No worker-provided labels or payloads enter the performance trace.
+                for key in ("app_init", "client_start", "event_read", "execute", "serialize"):
+                    ms = stages[key]
+                    if type(ms) not in (int, float) or not 0 <= ms <= request.timeout_s * 1000:
+                        raise ValueError("invalid worker timing")
+                    self.timings[key] = ms
+                self.timings["launch_import_exit"] = round(
+                    (returned - started) * 1000 - stages["execute"] - stages["serialize"], 2
+                )
             return Observation(turns=payload["turns"], note=payload["note"], files=payload["files"])

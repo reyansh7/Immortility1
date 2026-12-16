@@ -79,7 +79,13 @@ def replay(client: TestClient, path: str) -> list[dict[str, Any]]:
     return events
 
 
-def execute(request: Request, seed: int, root: Path) -> Observation:
+def execute(
+    request: Request, seed: int, root: Path, *, profile: dict[str, float] | None = None
+) -> Observation:
+    def mark(name: str, start: float) -> None:
+        if profile is not None:
+            profile[name] = round(profile.get(name, 0.0) + 1000 * (time.monotonic() - start), 2)
+
     state, workspace = root / "state", root / "files"
     workspace.mkdir()
     state.mkdir()
@@ -101,8 +107,12 @@ def execute(request: Request, seed: int, root: Path) -> Observation:
         )
         model = FixtureModel(request.cancel_after_delta)
         token = secrets.token_hex(32)
+        init = time.monotonic()
         app = create_app(settings, token, factory=lambda: model)
+        mark("app_init", init)
+        client_start = time.monotonic()
         with TestClient(app, headers={"Authorization": f"Bearer {token}"}) as client:
+            mark("client_start", client_start)
             session = client.post("/v1/sessions").raise_for_status().json()["id"]
             body = dict(
                 session_id=session,
@@ -134,9 +144,11 @@ def execute(request: Request, seed: int, root: Path) -> Observation:
                 time.sleep(0.01)
                 task = client.get(path).raise_for_status().json()
             elapsed = round(1000 * (time.monotonic() - submitted), 2)
+            event_start = time.monotonic()
             trace = client.get(path + "/trace").raise_for_status().json()
             usage = client.get(path + "/usage").raise_for_status().json()["summary"]
             events = replay(client, path)
+            mark("event_read", event_start)
             first_delta = next((e["at"] for e in events if e["type"] == "message.delta"), None)
             turns.append(
                 Turn(
@@ -176,5 +188,15 @@ def execute(request: Request, seed: int, root: Path) -> Observation:
 if __name__ == "__main__":
     request = Request.model_validate_json(sys.stdin.buffer.read())
     with tempfile.TemporaryDirectory(prefix="episode-", dir=Path.cwd()) as tmp:
-        result = execute(request, int(sys.argv[1]), Path(tmp))
-    print(json.dumps(result, ensure_ascii=True))
+        timings: dict[str, float] | None = {} if sys.argv[2:] == ["--profile"] else None
+        start = time.monotonic()
+        result = execute(request, int(sys.argv[1]), Path(tmp), profile=timings)
+        if timings is not None:
+            timings["execute"] = round(1000 * (time.monotonic() - start), 2)
+    if timings is None:
+        print(json.dumps(result, ensure_ascii=True))
+    else:
+        start = time.monotonic()
+        encoded = json.dumps(result, ensure_ascii=True)
+        timings["serialize"] = round(1000 * (time.monotonic() - start), 2)
+        print(encoded[:-1] + ', "stages_ms": ' + json.dumps(timings) + "}")
