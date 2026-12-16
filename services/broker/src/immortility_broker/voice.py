@@ -319,6 +319,7 @@ class VoiceService:
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
         started = time.monotonic()
+        completed = False
         try:
             timeout = 600 if operation == "prepare" else 40 if operation == "record" else 120
             async with asyncio.timeout(timeout):
@@ -364,6 +365,7 @@ class VoiceService:
                         self.tts_state = "speaking"
                         self.latency["tts_first_audio"] = 1000 * (time.monotonic() - started)
                     if frame["kind"] == "done":
+                        completed = True
                         self.level = 0.0
                         if operation == "speak":
                             self.tts_state = "cold"
@@ -375,7 +377,12 @@ class VoiceService:
             self.diagnostic["elapsed_ms"] = round(1000 * (time.monotonic() - started), 1)
             finished_process = self.process
             cleanup_started = time.monotonic()
-            await self.stop_worker()
+            # Completing a one-shot recording or transcription must not kill the
+            # independent speech model prewarmed for the upcoming response.
+            if completed and operation in {"record", "transcribe", "render"}:
+                await self._reap_one_shot()
+            else:
+                await self.stop_worker()
             self.diagnostic["cleanup_ms"] = round(1000 * (time.monotonic() - cleanup_started), 1)
             if finished_process is not None and finished_process.returncode is not None:
                 self.diagnostic["exit_code"] = finished_process.returncode
@@ -529,6 +536,9 @@ class VoiceService:
                 await self.reference_warm
         await self.reference.close()
         await self._stop_infernal()
+        await self._reap_one_shot()
+
+    async def _reap_one_shot(self) -> None:
         process, self.process = self.process, None
         owner, self.owner = self.owner, None
         if process is not None:

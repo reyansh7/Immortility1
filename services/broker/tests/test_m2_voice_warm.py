@@ -134,3 +134,56 @@ def test_worker_warm_discards_audio_and_needs_authorization(monkeypatch):
     assert ok[-1] == {"kind": "done", "warmed": True} and produced == ["Ready."]
     other = frames({"operation": "warm", "voice": "ljspeech", "models": "m"}, monkeypatch, produced)
     assert other[-1]["code"] == "operation_denied"
+
+
+def test_render_times_first_playable_buffer_and_counts_chunks(monkeypatch, tmp_path):
+    from immortility_broker import infernal_tts
+
+    frames = []
+    monkeypatch.setattr(voice_worker, "emit", lambda tag, **data: frames.append((tag, data)))
+    chunks = [infernal_tts.AudioChunk(b"", 24000)] + [
+        infernal_tts.AudioChunk(b"\x01\x00" * 240, 24000, processing_ms=1.25) for _ in range(2)
+    ]
+    monkeypatch.setattr(infernal_tts, "chunks", lambda *args: iter(chunks))
+    voice_worker.speak(
+        dict(
+            text="Synthetic.",
+            models="models",
+            voice="infernal",
+            infernal_authorized=True,
+            path=str(tmp_path / "speech.wav"),
+        ),
+        render=True,
+    )
+    tag, data = frames[-1]
+    assert tag == "done" and data["chunk_count"] == 2
+    assert data["dsp_ms"] == 2.5 and data["first_buffer_ms"] >= 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["record", "transcribe", "render"])
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_one_shot_preserves_speech_only_on_success(service, monkeypatch, operation, cancel):
+    transient = Mock(returncode=0)
+    transient.stdin.drain = AsyncMock()
+    transient.stdout.readline = AsyncMock(return_value=b'{"kind":"done"}\n')
+    if cancel:
+        transient.stdout.readline.side_effect = asyncio.CancelledError
+    warm = Mock()
+    service.infernal_process = warm
+    reap = AsyncMock()
+    monkeypatch.setattr(voice_module, "spawn_owned", AsyncMock(return_value=(transient, None)))
+    monkeypatch.setattr(voice_module, "reap", reap)
+    if cancel:
+        with pytest.raises(asyncio.CancelledError):
+            await service.worker(operation)
+        assert service.infernal_process is None
+    else:
+        await service.worker(operation)
+        assert service.infernal_process is warm
+        reap.assert_awaited_once_with(transient, None)
+        await service.stop_worker()
+    assert service.process is None and service.infernal_process is None
+    reap.assert_any_await(warm, None)
+    reap.assert_any_await(transient, None)
+    assert reap.await_count == 2

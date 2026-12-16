@@ -146,13 +146,24 @@ async def main() -> int:  # noqa: C901
                 )
                 speech = out_dir / f"reply{index}-ultron.wav"
                 t = time.monotonic()
-                await voice.worker("render", text=reply or "No reply.", path=str(speech), **ULTRON)
+                previous = voice.infernal_process
+                rendered = await voice.worker("render", text=reply or "No reply.", path=str(speech), **ULTRON)
+                turn["worker_reused"] = previous is not None and previous is voice.infernal_process
+                turn["first_buffer_ms"] = rendered.get("first_buffer_ms")
+                turn["chunks"] = rendered.get("chunk_count")
+                turn["dsp_ms"] = rendered.get("dsp_ms")
                 turn["tts_render_ms"] = round((time.monotonic() - t) * 1000)
                 turn["voice_to_audio_ms"] = round((time.monotonic() - started) * 1000)
                 turn["tts"] = audio_stats(speech)
                 turn["audio_ok"] = turn["tts"]["seconds"] > 0 and turn["tts"]["peak_dbfs"] > -60
                 report["turns"].append(turn)
                 print(json.dumps(turn))
+            if os.environ.get("IMMORTILITY_CANARY_SPEAKER") == "1":
+                before = time.monotonic()
+                await voice.worker("speak", text="Local speech check. Playback is complete.", **{**ULTRON, "volume": 0.25})
+                report["speaker_ms"] = round((time.monotonic()-before)*1000)
+                report["speaker_ready_ms"] = round(voice.latency["tts_first_audio"])
+                report["output_buffer_ms"] = voice.latency.get("audio_output_buffer")
             # Playback cancel (barge-in path): silent playback, stop mid-utterance.
             job = asyncio.create_task(voice.worker("speak", text="This sentence is long enough to be interrupted halfway through by the cancel path.", voice="ljspeech", volume=0.0))
             t = time.monotonic()
@@ -182,6 +193,20 @@ async def main() -> int:  # noqa: C901
             store.db.close()
             server.should_exit = True
             thread.join(timeout=20)
+        # Separate canary-only reuse and intelligibility diagnostic. All input
+        # files were synthesized above. No microphone operation is available.
+        from immortility_broker.voice_worker import WhisperSTT
+
+        started = time.monotonic()
+        stt_model = WhisperSTT(MODELS, device="cpu")
+        report["resident_stt_load_ms"] = round((time.monotonic() - started) * 1000)
+        for i, item in enumerate(report["turns"]):
+            started = time.monotonic()
+            transcript = stt_model.transcribe(Path(tmp) / f"q{i}.wav", "en")
+            item["resident_stt_ms"] = round((time.monotonic() - started) * 1000)
+            item["resident_wer"] = round(wer(item["question"], transcript), 3)
+            heard = stt_model.transcribe(out_dir / f"reply{i}-ultron.wav", "en")
+            item["tts_roundtrip_wer"] = round(wer(item["reply"] or "No reply.", heard), 3)
     t = report["turns"]
     report["summary"] = {"answers_ok": sum(x["answer_ok"] for x in t), "turns": len(t),
                          "max_wer": max(x["wer"] for x in t), "max_peak_dbfs": max(x["tts"]["peak_dbfs"] for x in t),
@@ -190,7 +215,8 @@ async def main() -> int:  # noqa: C901
     (out_dir / "voice-e2e.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report["summary"]), report.get("playback_cancel_ms"), report.get("unavailable_output_rejected"))
     print(out_dir.name)
-    ok = all(x["answer_ok"] and x["audio_ok"] for x in t) and all(
+    ok = all(x["answer_ok"] and x["audio_ok"] and x["chunks"] and
+             x["first_buffer_ms"] is not None and x["wer"] == x["resident_wer"] == 0 for x in t) and all(
         report.get(key) for key in ("unavailable_output_rejected", "cancel_during_playback", "cancel_confirmed")
     )
     return 0 if ok else 1
