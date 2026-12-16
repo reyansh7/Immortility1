@@ -10,7 +10,9 @@ audio input is synthetic; live microphone tests stay PENDING (see VOICE_LIVE_PRO
 from __future__ import annotations
 
 import asyncio
+import re
 import json
+import math
 import os
 import socket
 import tempfile
@@ -26,7 +28,7 @@ from pydantic import SecretStr
 
 from immortility_broker.app import create_app
 from immortility_broker.config import Settings
-from immortility_broker.contracts import uid
+from immortility_broker.contracts import TERMINAL, BrokerError, uid
 from immortility_broker.store import Store
 from immortility_broker.voice import VoiceService
 
@@ -36,6 +38,7 @@ QUESTIONS = [
     ("What is the capital of France?", ["paris"]),
     ("Name one planet with rings.", ["saturn", "jupiter", "uranus", "neptune"]),
     ("How many days are in a week?", ["seven", "7"]),
+    ("What time is it?", []),
 ]
 ULTRON = {"voice": "infernal", "voice_preset": "ultron_conversational", "infernal_base": "kokoro_onyx",
           "pitch_semitones": 0.0, "robotic_intensity": 0.36, "effects_strength": 0.45, "speed": 1.0,
@@ -60,16 +63,15 @@ def audio_stats(path: Path) -> dict:
     x = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
     peak = float(np.max(np.abs(x))) if x.size else 0.0
     rms = float(np.sqrt(np.mean(x * x))) if x.size else 0.0
-    return {"seconds": round(x.size / rate, 2), "rate": rate, "peak_dbfs": round(20 * np.log10(max(peak, 1e-9)), 1),
-            "rms_dbfs": round(20 * np.log10(max(rms, 1e-9)), 1),
+    return {"seconds": round(x.size / rate, 2), "rate": rate, "peak_dbfs": round(20 * math.log10(max(peak, 1e-9)), 1),
+            "rms_dbfs": round(20 * math.log10(max(rms, 1e-9)), 1),
             "clipped_fraction": round(float(np.mean(np.abs(x) > 0.999)), 5)}
 
 
 async def main() -> int:  # noqa: C901
-    out_dir = Path(os.environ["LOCALAPPDATA"]) / "Immortility" / "canary-m2-voice"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(tempfile.mkdtemp(prefix="canary-m2-voice-", dir=MODELS.parent))
     (out_dir / "local-model.json").write_text(json.dumps({"enabled": True, "model": "immortility-qwen3.5-4b"}))
-    settings = Settings(_env_file=None, data_dir=out_dir)
+    settings = Settings(_env_file=None, data_dir=out_dir, local_tools_enabled=True)
     for f in CLOUD:
         setattr(settings, f, SecretStr(""))
     token = os.urandom(32).hex()
@@ -81,7 +83,11 @@ async def main() -> int:  # noqa: C901
     server = uvicorn.Server(uvicorn.Config(app, log_level="critical", access_log=False))
     thread = threading.Thread(target=lambda: asyncio.run(server.serve(sockets=[listener])), daemon=True)
     thread.start()
+    deadline = time.monotonic() + 120
     while not server.started:
+        if not thread.is_alive() or time.monotonic() > deadline:
+            server.should_exit = True
+            raise TimeoutError("Broker startup failed")
         await asyncio.sleep(0.05)
     headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
 
@@ -111,6 +117,7 @@ async def main() -> int:  # noqa: C901
                 await voice.worker("render", text=question, voice="ljspeech", path=str(fixture))
                 turn["fixture_render_ms"] = round((time.monotonic() - t) * 1000)
                 t = time.monotonic()
+                started = t
                 stt = await voice.worker("transcribe", path=str(fixture), language="en", stt_device="cpu")
                 turn["stt_ms"] = round((time.monotonic() - t) * 1000)
                 turn["transcript"] = str(stt.get("text", "")).strip()
@@ -121,19 +128,29 @@ async def main() -> int:  # noqa: C901
                                                   "request_id": uid(), "content": turn["transcript"],
                                                   "cloud_consent": True, "source": "voice",
                                                   "response_length": "brief", "allowed_capabilities": []})
-                while task.get("status") not in {"succeeded", "failed", "blocked", "cancelled"}:
+                while task.get("status") not in TERMINAL:
+                    if time.monotonic() - t >= 90:
+                        call("POST", f"/v1/tasks/{task['task_id']}/cancel")
+                        raise TimeoutError("Voice task deadline exceeded")
                     await asyncio.sleep(0.05)
                     task = call("GET", f"/v1/tasks/{task['task_id']}")
                 turn["broker_ms"] = round((time.monotonic() - t) * 1000)
                 reply = (task.get("result") or {}).get("text", "")
                 turn.update(status=task["status"], provider=(task.get("result") or {}).get("provider"), reply=reply)
-                turn["answer_ok"] = any(a in reply.lower() for a in accept)
+                usage = call("GET", f"/v1/tasks/{task['task_id']}/usage")["summary"]
+                turn["calls"] = usage["calls"]
+                turn["model"] = (task.get("result") or {}).get("model")
+                turn["answer_ok"] = task["status"] == "succeeded" and turn["provider"] == "local" and (
+                    any(re.search(r"\b" + re.escape(a) + r"\b", reply.lower()) for a in accept) and turn["calls"] > 0 if accept
+                    else reply.startswith(("Local time: ", "UTC time: ")) and turn["model"] == "clock.now.v1" and turn["calls"] == 0
+                )
                 speech = out_dir / f"reply{index}-ultron.wav"
                 t = time.monotonic()
                 await voice.worker("render", text=reply or "No reply.", path=str(speech), **ULTRON)
                 turn["tts_render_ms"] = round((time.monotonic() - t) * 1000)
+                turn["voice_to_audio_ms"] = round((time.monotonic() - started) * 1000)
                 turn["tts"] = audio_stats(speech)
-                turn["voice_to_audio_ms"] = turn["stt_ms"] + turn["broker_ms"] + turn["tts_render_ms"]
+                turn["audio_ok"] = turn["tts"]["seconds"] > 0 and turn["tts"]["peak_dbfs"] > -60
                 report["turns"].append(turn)
                 print(json.dumps(turn))
             # Playback cancel (barge-in path): silent playback, stop mid-utterance.
@@ -143,19 +160,22 @@ async def main() -> int:  # noqa: C901
                 await asyncio.sleep(0.02)
             await asyncio.sleep(0.3)
             t_cancel = time.monotonic()
+            report["cancel_during_playback"] = voice.tts_state == "speaking" and not job.done()
             job.cancel()
             try:
                 await job
-            except (asyncio.CancelledError, Exception):
-                pass
+            except asyncio.CancelledError:
+                report["cancel_confirmed"] = True
+            except BrokerError as error:
+                report["cancel_error"] = error.code
             await voice.stop_worker()
             report["playback_cancel_ms"] = round((time.monotonic() - t_cancel) * 1000)
             report["worker_after_cancel"] = None if voice.process is None else voice.process.returncode
             try:
                 await voice.worker("speak", text="Device test.", voice="ljspeech", output_device=999, volume=0.0)
                 report["unavailable_output_rejected"] = False
-            except Exception:
-                report["unavailable_output_rejected"] = True
+            except BrokerError as error:
+                report["unavailable_output_rejected"] = error.code == "audio_playback_unavailable"
         finally:
             await voice.stop_worker()
             await voice._stop_infernal()
@@ -165,10 +185,15 @@ async def main() -> int:  # noqa: C901
     t = report["turns"]
     report["summary"] = {"answers_ok": sum(x["answer_ok"] for x in t), "turns": len(t),
                          "max_wer": max(x["wer"] for x in t), "max_peak_dbfs": max(x["tts"]["peak_dbfs"] for x in t),
-                         "median_voice_to_audio_ms": sorted(x["voice_to_audio_ms"] for x in t)[len(t) // 2]}
+                         "timing": "transcription start to rendered WAV ready",
+                         **{f"p{p}_voice_to_audio_ms": sorted(x["voice_to_audio_ms"] for x in t)[math.ceil(len(t) * p / 100) - 1] for p in (50, 95)}}
     (out_dir / "voice-e2e.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report["summary"]), report.get("playback_cancel_ms"), report.get("unavailable_output_rejected"))
-    return 0
+    print(out_dir.name)
+    ok = all(x["answer_ok"] and x["audio_ok"] for x in t) and all(
+        report.get(key) for key in ("unavailable_output_rejected", "cancel_during_playback", "cancel_confirmed")
+    )
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ param(
     [string]$Source = "$env:LOCALAPPDATA\Immortility\canary-0232-m15",
     [string]$Canary = "$env:LOCALAPPDATA\Immortility\canary-explain-m2",
     [string]$Python = "",
-    [int]$IdleSeconds = 90,
+    [ValidateRange(90, 86400)][int]$IdleSeconds = 90,
     [string]$Out = ""
 )
 $ErrorActionPreference = "Stop"
@@ -37,7 +37,8 @@ public static class ImmExplainInput {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     public static uint LastInputTick() {
         LASTINPUTINFO i = new LASTINPUTINFO(); i.cbSize = (uint)Marshal.SizeOf(i);
-        return GetLastInputInfo(ref i) ? i.dwTime : 0;
+        if (!GetLastInputInfo(ref i)) throw new System.InvalidOperationException("Cannot verify desktop input.");
+        return i.dwTime;
     }
     public static double IdleSeconds() { return (GetTickCount() - LastInputTick()) / 1000.0; }
     public static string Foreground() {
@@ -67,13 +68,14 @@ $report = [ordered]@{
 function Check($name, $ok, $detail) { $report.checks[$name] = [ordered]@{ pass = [bool]$ok; detail = $detail } }
 
 # Preflight: idle, foreground, nothing else running.
+$idle = [ImmExplainInput]::IdleSeconds()
 $report.preflight = [ordered]@{
-    idle_seconds = [math]::Round([ImmExplainInput]::IdleSeconds(), 1)
+    idle_seconds = [math]::Floor($idle * 10) / 10
     foreground = [ImmExplainInput]::Foreground()
     desktop_running = [bool](Get-Process immortility-desktop -ErrorAction SilentlyContinue)
 }
 if ($report.preflight.desktop_running) { throw "An Immortility window is already open." }
-if ($report.preflight.idle_seconds -lt $IdleSeconds) {
+if ($idle -lt $IdleSeconds) {
     throw "BLOCKED: the PC was used $($report.preflight.idle_seconds)s ago (needs $IdleSeconds s idle). Not moving the pointer."
 }
 $tick0 = [ImmExplainInput]::LastInputTick()
@@ -97,7 +99,12 @@ function Set-Mode($mode) {
 function Probe { return (& $Python $probe --db $db | ConvertFrom-Json) }
 
 $script:proc = $null
-function Window { return $root.FindFirst($Scope::Children, $class) }
+function Window {
+    if (-not $script:proc -or $script:proc.HasExited) { return $null }
+    $owner = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:proc.Id)
+    $match = New-Object System.Windows.Automation.AndCondition($class, $owner)
+    return $root.FindFirst($Scope::Children, $match)
+}
 function Find-Named($name) {
     $w = Window; if (-not $w) { return $null }
     return $w.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)))
