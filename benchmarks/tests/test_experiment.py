@@ -44,6 +44,8 @@ def test_panel_requires_every_route_and_identical_transport() -> None:
             exact=False,
             wall_ms=2,
             category="unknown",
+            reply_sha256="same",
+            error=None,
             observation={"wire": {"request_sha256": "same"}},
         )
         for mode in ("matched", "native")
@@ -51,10 +53,22 @@ def test_panel_requires_every_route_and_identical_transport() -> None:
         for i in range(3)
     ]
     assert summarize(trials, ["one"])["matched"]["fully_matched"]
+    assert summarize(trials, ["one"])["matched"]["successful_identical_replies"] == 3
+    trials[1]["error"] = "timeout"
+    assert summarize(trials, ["one"])["matched"]["successful_identical_replies"] == 2
     trials[1]["observation"] = {}
     assert not summarize(trials, ["one"])["matched"]["fully_matched"]
     with pytest.raises(ValueError):
         summarize(trials[:-1], ["one"])
+
+
+def test_full_and_stratified_development_cohorts() -> None:
+    from benchmarks.panel_report import probe_names
+
+    assert len(set(probe_names(dict(mode="all", limit=50)))) == 50
+    assert len(probe_names(dict(mode="panel", limit=50))) == 10
+    with pytest.raises(ValueError):
+        probe_names(dict(mode="other", limit=50))
 
 
 def test_style_ablation_changes_only_style_and_preserves_full_question() -> None:
