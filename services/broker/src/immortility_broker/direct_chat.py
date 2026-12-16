@@ -8,8 +8,35 @@ import httpx
 from .config import Settings
 from .contracts import BrokerError
 from .dialogue import chat_system
-from .ledger import fit_prompt
-from .providers import ModelOffer, compatible_request
+from .ledger import (
+    estimate_input_tokens,
+    fit_prompt,
+    local_input_reservation,
+    prompt_byte_components,
+)
+from .providers import LOCAL_CONTEXT_TOKENS, ModelOffer, compatible_request
+
+
+def chat_plan(
+    offer: ModelOffer, content: str, history: list[dict[str, str]]
+) -> tuple[list[dict[str, Any]], int]:
+    local = offer.provider == "local"
+    original_limit = (LOCAL_CONTEXT_TOKENS - 500 - 256) * 8 // 3 if local else 12000
+    messages = fit_prompt(
+        [
+            {
+                "role": "system",
+                "content": chat_system(offer.provider, offer.model_id),
+            },
+            *history,
+            {"role": "user", "content": content},
+        ],
+        [],
+        original_limit,
+    )
+    components = prompt_byte_components({"messages": messages})
+    estimate = local_input_reservation(components) if local else estimate_input_tokens(components)
+    return messages, max(1200, estimate)
 
 
 class DirectChat:
@@ -28,18 +55,7 @@ class DirectChat:
         self, content: str, history: list[dict[str, str]], role: str | None = None
     ) -> AsyncIterator[str]:
         del role
-        messages = fit_prompt(
-            [
-                {
-                    "role": "system",
-                    "content": chat_system(self.offer.provider, self.offer.model_id),
-                },
-                *history,
-                {"role": "user", "content": content},
-            ],
-            [],
-            12000,
-        )
+        messages, _ = chat_plan(self.offer, content, history)
         payload = {
             "messages": messages,
             "stream": True,

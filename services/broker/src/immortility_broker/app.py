@@ -51,7 +51,7 @@ from .memory import (
     trim_history,
 )
 from .dialogue import asks_identity, ground_project_answer, identity_text, prepare_history
-from .direct_chat import DirectChat
+from .direct_chat import DirectChat, chat_plan
 from .pointer import MoveCursorRequest, move_cursor, parse_pointer_command
 from .pointer import describe as describe_pointer
 from .providers import LOCAL_CONTEXT_TOKENS
@@ -77,6 +77,7 @@ from .routing import Plan, classify, wants_edit
 from .ledger import (
     billing_view,
     estimate_input_tokens,
+    local_input_reservation,
     fit_prompt,
     local_billing,
     prompt_byte_components,
@@ -1520,14 +1521,12 @@ class Engine:
                         else content
                     )
                     if isinstance(self.runtime, DirectChat):
-                        call_id = self.store.ledger.reserve(self.attempt_id, 1200, 500)
+                        _, reservation = chat_plan(self.runtime.offer, prompted, history)
+                        call_id = self.store.ledger.reserve(self.attempt_id, reservation, 500)
                         try:
                             await consume(self.runtime.run(prompted, history))
                         finally:
-                            try:
-                                self.store.ledger.settle(call_id, self.runtime.usage)
-                            except BrokerError:
-                                pass
+                            self.store.ledger.settle(call_id, self.runtime.usage)
                     else:
                         await consume(self.runtime.run(prompted, history))
             if self.provider_error:
@@ -3911,9 +3910,11 @@ def create_app(
             if local_reserved:
                 return
             local_reserved = True
-            input_tokens += 256 + components.get("tool_schema_bytes", 0) // 4
+            input_tokens = local_input_reservation(components)
             room = min(LOCAL_CONTEXT_TOKENS, engine.token_cap - used) - input_tokens
-            payload["max_tokens"] = max(64, min(payload["max_tokens"], room))
+            if room < 64:
+                raise BrokerError("context_limit", "Insufficient local context for a reply.", 413)
+            payload["max_tokens"] = min(payload["max_tokens"], room)
 
         if engine.model_selection.mode == "local_qwen" and not settings.simulated_inference:
             reserve_local_template()

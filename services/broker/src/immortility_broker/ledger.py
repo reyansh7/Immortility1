@@ -369,6 +369,19 @@ def estimate_input_tokens(components: dict[str, int]) -> int:
     return max(64, sum(components.values()) // 4)
 
 
+def local_input_reservation(components: dict[str, int]) -> int:
+    """Allow for dense input, chat template and serialized tool definitions.
+
+    Three tokens per eight bytes is an estimate, not a tokenizer. Settlement must
+    still reject any observed usage above the reservation.
+    """
+    return (
+        max(64, (3 * sum(components.values()) + 7) // 8)
+        + 256
+        + components.get("tool_schema_bytes", 0) // 4
+    )
+
+
 def fit_prompt(
     messages: list[dict[str, Any]], tools: list[Any], max_input_bytes: int
 ) -> list[dict[str, Any]]:
@@ -395,6 +408,10 @@ def fit_prompt(
             continue
         last = kept[-1]
         content = last.get("content") or ""
+        if last["role"] == "user":
+            raise BrokerError(
+                "context_limit", "Current message is too long. Split it into smaller parts.", 413
+            )
         if isinstance(content, str) and len(content) > 240:
             last["content"] = content[-240:]
             continue
