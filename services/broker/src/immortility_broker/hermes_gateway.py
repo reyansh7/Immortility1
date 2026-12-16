@@ -675,7 +675,7 @@ class GatewaySupervisor:
             return
         path = self.data_dir / "gateway-steps.log"
         with path.open("a", encoding="utf-8") as handle:
-            handle.write(text + "\n")
+            handle.write(f"{time.monotonic():.3f} {text}\n")
 
     def _owner_record(self) -> Path:
         return self.home / "immortility-gateway-owner.json"
@@ -815,6 +815,7 @@ class GatewaySupervisor:
                     self.cold_start_ms = round((time.perf_counter() - started) * 1000, 1)
                     self.runtime_ready = True
                     self.state = "ready"
+                    self._step("runtime ready")
                     return
                 await asyncio.sleep(0.5)
         await self.stop()

@@ -179,7 +179,19 @@ def read(request: dict) -> dict:
         user.GetCursorPos(ctypes.byref(cursor))
         x, y = cursor.x, cursor.y
     unit = mod.TextUnit_Line if request.get("unit") == "line" else mod.TextUnit_Word
-    window, front = window_at(int(x), int(y)), foreground()
+    canary = request.get("canary_pid")
+    if canary is not None:
+        hit = user.WindowFromPoint(w.POINT(int(x), int(y)))
+        root = user.GetAncestor(hit, 2) if hit else None
+        pid = w.DWORD()
+        if not root or not user.GetWindowThreadProcessId(root, ctypes.byref(pid)):
+            return {"denied": "canary_unavailable"}
+        if pid.value != canary or executable(pid.value) != "immortility-desktop.exe":
+            return {"denied": "outside_canary"}
+        window = describe(root)
+        front = describe(None)
+    else:
+        window, front = window_at(int(x), int(y)), foreground()
     result = {
         "x": int(x),
         "y": int(y),
@@ -203,6 +215,8 @@ def read(request: dict) -> dict:
     point.x, point.y = int(x), int(y)
     try:
         element = iuia.ElementFromPoint(point)
+        if canary is not None and root_handle(element, iuia, walker) != window["hwnd"]:
+            raise Denied("outside_canary")
         guard(element, mod)
         result["element"] = {
             "control_type": int(element.CurrentControlType),
@@ -234,7 +248,7 @@ def read(request: dict) -> dict:
             name = clean(element.CurrentName, MAX_NAME)
             if name:
                 result.update(source="uia_name", target=name, exact=False)
-        if request.get("selection"):
+        if canary is None and request.get("selection"):
             # Selection in the hovered document first; the focused element only when it is
             # inside the same top-level window (never another app's selection).
             candidates = [pattern] if pattern is not None else []

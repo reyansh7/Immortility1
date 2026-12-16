@@ -479,6 +479,10 @@ try {
         $report.scenarios["17_restart_persistence"]["orphans_after_desktop_exit"] = $alive
         $report.scenarios["17_restart_persistence"]["history_restored_in_window"] = $restored
         $report.scenarios["17_restart_persistence"]["relaunch"] = $second
+        if (Test-Path -LiteralPath (Join-Path $Canary "memory-v1.json")) {
+            $report.memory_timeline = (Invoke-Named "Open command center") -and (Ui-Has "Timeline" 8) -and (Invoke-Named "Timeline") -and (Ui-Has "Memory retrieved" 10)
+            Check "17_restart_persistence" $report.memory_timeline "missing visible memory retrieval after restart"
+        }
         Check "17_restart_persistence" $restored "missing visible history"
         Check "17_restart_persistence" ($alive.Count -eq 0) "orphans: $($alive -join ',')"
         Check "17_restart_persistence" ((Probe "w17-11_approve_once-$nonce").status -eq "succeeded") "earlier task lost"

@@ -33,17 +33,12 @@ public static class ImmExplainInput {
     [DllImport("kernel32.dll")] static extern uint GetTickCount();
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
     public static uint LastInputTick() {
         LASTINPUTINFO i = new LASTINPUTINFO(); i.cbSize = (uint)Marshal.SizeOf(i);
         if (!GetLastInputInfo(ref i)) throw new System.InvalidOperationException("Cannot verify desktop input.");
         return i.dwTime;
     }
     public static double IdleSeconds() { return (GetTickCount() - LastInputTick()) / 1000.0; }
-    public static string Foreground() {
-        StringBuilder s = new StringBuilder(256); GetWindowText(GetForegroundWindow(), s, 256); return s.ToString();
-    }
 }
 "@
 }
@@ -56,8 +51,13 @@ $root = $AE::RootElement
 $class = New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, "Tauri Window")
 $probe = Join-Path $PSScriptRoot "explain-window-probe.py"
 $production = "$env:LOCALAPPDATA\Immortility"
-if ($Canary.TrimEnd('\') -eq $production -or -not ($Canary -like "*canary*")) {
-    throw "Refusing to use the production data directory."
+function Test-ExplainProfile($path, $parent) {
+    $full = [IO.Path]::GetFullPath($path).TrimEnd('\')
+    return [IO.Path]::GetDirectoryName($full) -eq $parent -and
+        [IO.Path]::GetFileName($full) -match '^canary-explain-[A-Za-z0-9_-]+$'
+}
+if (-not (Test-ExplainProfile $Canary $production) -or (Test-Path -LiteralPath $Canary)) {
+    throw "A fresh canary-explain- profile under the Immortility data directory is required."
 }
 $report = [ordered]@{
     test = "explain-this real window (D24)"; executable = $Exe
@@ -67,11 +67,10 @@ $report = [ordered]@{
 }
 function Check($name, $ok, $detail) { $report.checks[$name] = [ordered]@{ pass = [bool]$ok; detail = $detail } }
 
-# Preflight: idle, foreground, nothing else running.
+# Preflight: idle, nothing else running.
 $idle = [ImmExplainInput]::IdleSeconds()
 $report.preflight = [ordered]@{
     idle_seconds = [math]::Floor($idle * 10) / 10
-    foreground = [ImmExplainInput]::Foreground()
     desktop_running = [bool](Get-Process immortility-desktop -ErrorAction SilentlyContinue)
 }
 if ($report.preflight.desktop_running) { throw "An Immortility window is already open." }
@@ -161,20 +160,31 @@ try {
     $button = Find-Named "Explain this"
     Check "button_enabled_local" ($button -and $button.Current.IsEnabled) "Explain this enabled with Local Qwen"
 
+    if ([ImmExplainInput]::LastInputTick() -ne $tick0) { throw "BLOCKED: outside input before cancel test." }
+    Invoke $button
+    Start-Sleep -Milliseconds 350
+    $cancel = Find-Named "Cancel"
+    if (-not $cancel) { throw "No countdown cancellation button." }
+    Invoke $cancel
+    Start-Sleep -Seconds 5
+    $button = Find-Named "Explain this"
+    $cancelled = $button -and $button.Current.IsEnabled -and (Probe).counts.tasks -eq $before.counts.tasks
+    Check "cancel_countdown" $cancelled "no model task after cancellation"
+    if (-not $cancelled) { throw "BLOCKED: cancellation failed." }
+    Set-Content -LiteralPath (Join-Path $Canary "screen-owner.pid") -Value $script:proc.Id -Encoding ascii
+
     # Target: a text element inside Immortility's own window.
     $w = Window; $wr = $w.Current.BoundingRectangle
     $textType = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Text)
     # Prefer static UI text (the composer hint); chat bubbles scroll while the log settles.
-    $target = $null; $fallback = $null
+    $target = $null
     foreach ($t in $w.FindAll($Scope::Descendants, $textType)) {
         $n = $t.Current.Name; $r = $t.Current.BoundingRectangle
         if ($t.Current.IsOffscreen -or $r.IsEmpty -or $r.Width -lt 40 -or $n -match "Explain|Point at") { continue }
         if ($r.Left -lt $wr.Left -or $r.Right -gt $wr.Right -or $r.Top -lt $wr.Top -or $r.Bottom -gt $wr.Bottom) { continue }
         # The composer hint is the bottom-most match (earlier Explain turns echo it in the log).
-        if ($n -like "Enter to send*" -and (-not $target -or $r.Top -gt $target.Current.BoundingRectangle.Top)) { $target = $t; continue }
-        if (-not $fallback -and $n.Length -ge 20 -and $n.Length -le 160) { $fallback = $t }
+        if ($n -match "^Enter to send . Shift\+Enter for a new line$" -and (-not $target -or $r.Top -gt $target.Current.BoundingRectangle.Top)) { $target = $t; continue }
     }
-    if (-not $target) { $target = $fallback }
     if (-not $target) { throw "No visible text element inside the Immortility window to point at." }
     function Aim {
         $tr = $target.Current.BoundingRectangle
@@ -202,6 +212,9 @@ try {
     }
     [void](Outside-Input "pointer-step" $grace)
     $preview = @($dialog.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join " | "
+    if (-not $preview.Contains($report.target.name) -or $preview -notlike "*stays on this PC*" -or $report.outside_input.Count) {
+        throw "BLOCKED: expected only the canary composer hint with a local preview and no interference."
+    }
     $report.preview = $preview
     $word = ($report.target.name -split "\s+" | Where-Object { $_.Length -ge 4 } | Select-Object -First 1)
     Check "preview_shows_pointed_text" ($preview -like "*$word*") "preview contains '$word'"
@@ -209,6 +222,7 @@ try {
 
     $explain = $dialog.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, "Explain")))
     $t2 = Get-Date
+    Remove-Item -LiteralPath (Join-Path $Canary "screen-owner.pid")
     Invoke $explain
     $task = $null
     while (((Get-Date) - $t2).TotalSeconds -lt 120) {
@@ -219,6 +233,8 @@ try {
     $report.answer_ms = [math]::Round(((Get-Date) - $t2).TotalMilliseconds)
     if (-not $task) { throw "The screen task did not finish in 120 s." }
     $report.screen_task = $task.screen_task
+    $answer = $task.screen_task.answer
+    Check "answer_explains_shortcuts" ($answer -match "Enter.{0,80}send" -and $answer -match "Shift.{0,80}(new line|newline|line break)") "Enter sends and Shift+Enter inserts a line"
     $report.counts_before = $before.counts; $report.counts_after = $task.counts
     Check "task_succeeded" ($task.screen_task.status -eq "succeeded") $task.screen_task.status
     Check "local_model" ("$($task.screen_task.model)" -match "qwen|local|ollama") "$($task.screen_task.model)"
@@ -238,6 +254,8 @@ try {
 } finally {
     [void][ImmExplainInput]::SetCursorPos($cursor.X, $cursor.Y)
     Close-Started
+    $marker = Join-Path $Canary "screen-owner.pid"
+    if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker }
     try { Set-Mode "local_qwen" } catch { }
     $report.finished = (Get-Date).ToString("o")
     $report.passed = @($report.checks.Values | Where-Object { $_.pass }).Count

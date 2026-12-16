@@ -2642,6 +2642,16 @@ def create_app(
 
         if engine.screen_access.active:
             raise BrokerError("screen_busy", "A screen read is already in progress.", 409)
+        if settings.data_dir.name.lower().startswith("canary-explain-"):
+            try:
+                pid = int((settings.data_dir / "screen-owner.pid").read_text(encoding="ascii"))
+                if pid <= 0:
+                    raise ValueError
+            except (OSError, ValueError) as exc:
+                raise BrokerError("screen_denied", "No active canary window.", 403) from exc
+            return await read_target(
+                body, engine.screen_access, engine.runtime_changes.notify, canary_pid=pid
+            )
         return await read_target(body, engine.screen_access, engine.runtime_changes.notify)
 
     @app.post("/v1/observations")

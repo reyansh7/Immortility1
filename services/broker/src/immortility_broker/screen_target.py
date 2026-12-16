@@ -131,7 +131,11 @@ def pick_ocr_word(ocr: dict[str, Any], x: int, y: int, unit: str) -> dict[str, A
 
 
 async def read_target(
-    request: TargetRequest, access: ScreenAccess, notify: Any = None
+    request: TargetRequest,
+    access: ScreenAccess,
+    notify: Any = None,
+    *,
+    canary_pid: int | None = None,
 ) -> dict[str, Any]:
     if os.name != "nt":
         raise BrokerError("screen_target_unavailable", "Screen reading needs Windows.", 503)
@@ -144,9 +148,12 @@ async def read_target(
     started = time.perf_counter()
     try:
         with tempfile.TemporaryDirectory(prefix="screen-", dir=ROOT / ".cache") as folder:
+            payload = request.model_dump(exclude={"ocr_fallback"})
+            if canary_pid is not None:
+                payload.update(canary_pid=canary_pid, selection=False)
             body = await _run(
                 [str(python), "-I", str(WORKER)],
-                (request.model_dump_json(exclude={"ocr_fallback"}) + "\n").encode(),
+                (json.dumps(payload) + "\n").encode(),
                 8.0,
                 folder,
             )
@@ -165,7 +172,8 @@ async def read_target(
                 "cloud": False,
             }
             if (
-                request.ocr_fallback
+                canary_pid is None
+                and request.ocr_fallback
                 and not result["denied"]
                 and result["source"] in {"none", "uia_name"}
                 and isinstance(body.get("x"), int)

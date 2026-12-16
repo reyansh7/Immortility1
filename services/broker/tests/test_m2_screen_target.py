@@ -141,3 +141,28 @@ def test_embedded_object_placeholder_is_not_text():
     # Real-window finding (Edge canvas): UIA returned U+FFFC with a matching rectangle.
     source = (ROOT / "integrations/windows-observer/screen_target.py").read_text()
     assert 'text.replace("\\ufffc", "").strip() and exact' in source
+
+
+def test_canary_window_grant_is_required_and_revocable(tmp_path, monkeypatch):
+    data = tmp_path / "canary-explain-test"
+    data.mkdir()
+    settings = Settings(_env_file=None, data_dir=data, openrouter_api_key="")
+    seen = []
+
+    async def read(request, access, notify, *, canary_pid):
+        seen.append(canary_pid)
+        return {"target": "synthetic"}
+
+    monkeypatch.setattr(screen_target, "read_target", read)
+    with TestClient(create_app(settings, TOKEN, factory=lambda: Idle())) as client:
+
+        def point():
+            return client.post("/v1/screen/target", headers=AUTH, json={}).status_code
+
+        marker = data / "screen-owner.pid"
+        assert point() == 403
+        marker.write_text("321", encoding="ascii")
+        assert point() == 200
+        marker.unlink()
+        assert point() == 403
+        assert seen == [321]

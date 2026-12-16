@@ -26,7 +26,7 @@ New-Item -ItemType Directory -Path $c -ErrorAction Stop
 @{enabled=$false;root=$PWD.Path;project_read_enabled=$true} | ConvertTo-Json | Set-Content "$c\workspace.json" -Encoding utf8NoBOM
 powershell.exe -NoProfile -File scripts/desktop-window-suite.ps1 -Exe $exe -Canary $c
 Start-Sleep -Seconds 95
-powershell.exe -NoProfile -File scripts/explain-window-test.ps1 -Exe $exe -Source $c -Canary "$c-screen" -Out "$c\screen.json"
+powershell.exe -NoProfile -File scripts/explain-window-test.ps1 -Exe $exe -Source $c -Canary "$env:LOCALAPPDATA\Immortility\canary-explain-$id" -Out "$c\screen.json"
 ~~~
 
 Local run evidence remains under %LOCALAPPDATA%\Immortility\canary-phase2-p21\window-suite.json. Check the clean_run field separately from the pass count.

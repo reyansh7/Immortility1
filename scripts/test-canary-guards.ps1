@@ -6,6 +6,19 @@ foreach ($scriptName in "desktop-window-suite.ps1", "explain-window-test.ps1") {
         (Join-Path $PSScriptRoot $scriptName), [ref]$null, [ref]$errors
     )
     if ($errors.Count) { throw $errors[0] }
+    if ($scriptName -eq "explain-window-test.ps1") {
+        $profileCheck = $ast.Find({
+            param($node)
+            $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                $node.Name -eq "Test-ExplainProfile"
+        }, $false).Body.GetScriptBlock()
+        function Test-ProfilePath($path, $parent) { return & $profileCheck }
+        $base = "C:\Synthetic"
+        if (-not (Test-ProfilePath "$base\canary-explain-abc" $base)) { throw "Fresh path rejected." }
+        foreach ($invalid in "canary-other", "canary-explain-x\..\prod", "..\canary-explain-x") {
+            if (Test-ProfilePath "$base\$invalid" $base) { throw "Unsafe canary path accepted." }
+        }
+    }
     if ($scriptName -eq "desktop-window-suite.ps1") {
         $function = $ast.Find({
             param($node)
