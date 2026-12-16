@@ -15,7 +15,7 @@ from .live import OLLAMA, percentile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services/broker/src"))
 from immortility_broker.memory_embed import LoopbackEmbedder  # noqa: E402
-from immortility_broker.memory_v1 import MemoryStore  # noqa: E402
+from immortility_broker.memory_v1 import MemoryStore as MemoryStore  # noqa: E402
 
 NOMIC = "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f"
 SCOPE = "a" * 64

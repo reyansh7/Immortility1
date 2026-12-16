@@ -94,6 +94,16 @@ def test_correction_and_deletion_remove_content(memory):
     assert memory.search("favourite colour teal") == []
 
 
+def test_explicit_correction_preserves_short_numeric_changes(memory):
+    first = memory.write("Atlas rehearsal takes 42 minutes", category="semantic", source="user")
+    second = memory.correct(first["id"], "Atlas rehearsal takes 55 minutes")
+    assert second["body"] == "Atlas rehearsal takes 55 minutes"
+    assert second["supersedes"] == first["id"]
+    assert second["provenance"]["corrects"] == first["id"]
+    assert memory.get(first["id"])["status"] == "superseded"
+    assert [h["id"] for h in memory.search("rehearsal")] == [second["id"]]
+
+
 def test_corrections_track_the_immediate_predecessor(memory):
     first = memory.write("Atlas uses red labels", category="semantic", source="user")
     second = memory.correct(first["id"], "Atlas uses blue labels")

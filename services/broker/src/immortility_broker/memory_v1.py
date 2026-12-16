@@ -244,6 +244,7 @@ class MemoryStore:
         session_id: str = "",
         provenance: dict[str, Any] | None = None,
         confidence: float | None = None,
+        merge_similar: bool = True,
     ) -> dict[str, Any]:
         """Gate, dedupe and store one memory. Returns the row plus ``action``."""
         if category not in CATEGORIES or source not in SOURCES:
@@ -277,7 +278,7 @@ class MemoryStore:
         )
         prov = json.dumps(provenance or {}, separators=(",", ":"), sort_keys=True)[:2000]
 
-        duplicate = self._duplicate(key, body, category, project_id)
+        duplicate = self._duplicate(key, body, category, project_id, merge_similar)
         if duplicate is not None and status == "active":
             with self.db:
                 self.db.execute(
@@ -366,6 +367,8 @@ class MemoryStore:
             project_id=item["project_id"],
             session_id=item["session_id"],
             provenance={**item["provenance"], "corrects": memory_id},
+            # Short tokens such as "42" and "55" disappear in fuzzy matching.
+            merge_similar=False,
         )
         if replacement["id"] != memory_id and self.get(memory_id)["status"] == "active":
             with self.db:
@@ -677,7 +680,7 @@ class MemoryStore:
 
     # ---------------------------------------------------------------- helpers
     def _duplicate(
-        self, key: str, body: str, category: str, project_id: str
+        self, key: str, body: str, category: str, project_id: str, merge_similar: bool
     ) -> dict[str, Any] | None:
         row = self.db.execute(
             "SELECT * FROM memory_items WHERE status='active' AND body_key=? AND category=? "
@@ -686,6 +689,8 @@ class MemoryStore:
         ).fetchone()
         if row is not None:
             return dict(row)
+        if not merge_similar:
+            return None
         mine = tokens(body)
         if len(mine) < 3:
             return None
