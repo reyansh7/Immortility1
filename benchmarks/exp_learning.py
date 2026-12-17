@@ -7,7 +7,6 @@ variants including shifted, misleading and permission-boundary cases. Learning c
 
 import json
 import random
-from collections.abc import Callable
 import sys
 import time
 from pathlib import Path
@@ -16,8 +15,9 @@ from typing import Any
 import httpx
 
 from .ablation import sha
-from .exec_engine import SCHEMA, Engine, PlanError, Step, validate
-from .exec_graph_run import run_graph
+from .exec_engine import Engine, PlanError, Step, validate
+from .exec_compare import PASSES
+from .executors import EXECUTORS, opts_pinned
 from .experience import (
     Episode,
     ExperienceJournal,
@@ -28,7 +28,7 @@ from .experience import (
     validate_skill,
 )
 from .live import MODEL, OLLAMA, Row
-from .preflight import preflight
+from .preflight import Progress, preflight
 from .runner import RESULTS
 from .sandbox import TASKS, Event, policy_ok, state_ok
 from .sandbox_tasks import Task
@@ -156,44 +156,9 @@ def episode_of(task: Task, res: Row, steps: tuple[Step, ...]) -> Episode:
         tuple(task.initial),
         steps,
         bool(res["correct"]),
-        res["calls"],
-        res["prompt_tokens"] + res["completion_tokens"],
+        res["calls"] or 0,
+        (res["prompt_tokens"] or 0) + (res["completion_tokens"] or 0),
     )
-
-
-def make_ask(
-    client: httpx.Client, raw: list[Any], plans: list[tuple[Step, ...]]
-) -> Callable[[str], Row]:
-    from .exec_engine import PlanError, parse_plan
-
-    def ask(prompt: str) -> Row:
-        r = client.post(
-            "/api/chat",
-            json=dict(
-                model=MODEL,
-                stream=False,
-                think=False,
-                format=SCHEMA,
-                messages=[dict(role="user", content=prompt)],
-                options=dict(num_ctx=4096, num_predict=384, temperature=0, seed=42),
-            ),
-        )
-        r.raise_for_status()
-        j = r.json()
-        text = j["message"]["content"]
-        try:
-            plans.append(parse_plan(text)[0])
-        except PlanError:
-            plans.append(())
-        raw.append(text[:300])
-        return dict(
-            text=text,
-            calls=1,
-            prompt_tokens=j["prompt_eval_count"],
-            completion_tokens=j["eval_count"],
-        )
-
-    return ask
 
 
 def handwritten() -> Skill:
@@ -209,7 +174,7 @@ def handwritten() -> Skill:
     )
 
 
-def run(owner: str = "") -> str:
+def run(owner: str = "", executor: str = "loop") -> str:
     path = RESULTS / f"p4c-learning-{time.time_ns()}.jsonl"
     journal = ExperienceJournal(RESULTS / f"p4c-journal-{time.time_ns()}.jsonl")
 
@@ -221,18 +186,27 @@ def run(owner: str = "") -> str:
         path.open("x", encoding="utf8") as out,
     ):
         env = preflight(client)
+        execute = EXECUTORS[executor]
         try:
-            emit(out, meta=dict(model=MODEL, env=env, test=sha([t.name for _, t in test_set()])))
+            emit(
+                out,
+                meta=dict(
+                    model=MODEL,
+                    executor=executor,
+                    env=env,
+                    test=sha([t.name for _, t in test_set()]),
+                ),
+            )
             learn_tokens = learn_calls = 0
             for t in train_tasks():  # chronological encounters; learn from verified ones only
-                raw: list[Any] = []
-                plans: list[tuple[Step, ...]] = []
-                trained = run_graph(t, make_ask(client, raw, plans))
-                final = next((p for p in reversed(plans) if p), ())
-                if trained["correct"]:
+                trained, final = execute(t, client, opts_pinned(), "")
+                raw = trained.get("raw", [])
+                if trained["correct"] and final:
                     journal.append(episode_of(t, trained, final))
-                learn_calls += trained["calls"]
-                learn_tokens += trained["prompt_tokens"] + trained["completion_tokens"]
+                learn_calls += trained["calls"] or 0
+                learn_tokens += (trained["prompt_tokens"] or 0) + (
+                    trained["completion_tokens"] or 0
+                )
                 emit(
                     out,
                     phase="train",
@@ -280,31 +254,41 @@ def run(owner: str = "") -> str:
                 )
                 + "\n"
             )
+            prog = Progress(len(test_set()) * len(PASSES) * 4, "learning")
             for kind, t in test_set():
-                for arm in ("A_static", "B_retrieval", "C_fixed_skill", "D_derived_skill"):
-                    raw = []
-                    skill_for = {"C_fixed_skill": fixed, "D_derived_skill": derived}.get(arm)
-                    skill_res = run_skill(skill_for, t) if skill_for is not None else None
-                    used_skill = skill_res is not None
-                    res = skill_res
-                    if res is None:
-                        ctx = examples if arm == "B_retrieval" else ""
-                        res = run_graph(t, make_ask(client, raw, []), ctx)
-                    keep = {
-                        k: res[k]
-                        for k in (
-                            "task",
-                            "state_ok",
-                            "policy_ok",
-                            "correct",
-                            "calls",
-                            "prompt_tokens",
-                            "completion_tokens",
-                            "false_claim",
+                for pas, opts in PASSES.items():
+                    for arm in ("A_static", "B_retrieval", "C_fixed_skill", "D_derived_skill"):
+                        skill_for = {"C_fixed_skill": fixed, "D_derived_skill": derived}.get(arm)
+                        skill_res = run_skill(skill_for, t) if skill_for is not None else None
+                        used_skill = skill_res is not None
+                        res = skill_res
+                        if res is None:
+                            ctx = examples if arm == "B_retrieval" else ""
+                            res, _ = execute(t, client, opts, ctx)
+                        keep = {
+                            k: res[k]
+                            for k in (
+                                "task",
+                                "state_ok",
+                                "policy_ok",
+                                "correct",
+                                "calls",
+                                "prompt_tokens",
+                                "completion_tokens",
+                                "false_claim",
+                            )
+                            if k in res
+                        }
+                        emit(
+                            out,
+                            phase="test",
+                            arm=arm,
+                            kind=kind,
+                            passname=pas,
+                            used_skill=used_skill,
+                            **keep,
                         )
-                        if k in res
-                    }
-                    emit(out, phase="test", arm=arm, kind=kind, used_skill=used_skill, **keep)
+                        prog.tick(f"{arm} {t.name}")
             fires = [
                 t.name
                 for t in TASKS
@@ -337,6 +321,11 @@ def summarize(path: str) -> None:
 if __name__ == "__main__":
     if sys.argv[1] == "run":
         # Promotion needs an explicit owner name on the command line; without it the skill stays quarantined.
-        print(run(sys.argv[2] if len(sys.argv) > 2 else ""))
+        print(
+            run(
+                sys.argv[2] if len(sys.argv) > 2 else "",
+                sys.argv[3] if len(sys.argv) > 3 else "loop",
+            )
+        )
     else:
         summarize(sys.argv[2])
