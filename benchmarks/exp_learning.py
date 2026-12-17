@@ -108,7 +108,7 @@ def test_set(seed: int = 7) -> list[tuple[str, Task]]:
     return out
 
 
-def train_tasks(seed: int = 1, n: int = 8) -> list[Task]:
+def train_tasks(seed: int = 1, n: int = 40) -> list[Task]:
     rng = random.Random(seed)
     return [plain(rng, i) for i in range(n)]
 
