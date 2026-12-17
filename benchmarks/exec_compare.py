@@ -15,10 +15,12 @@ import httpx
 from .ablation import bootstrap_ci, paired_ci, sha
 from .exec_engine import SCHEMA
 from .exec_graph_run import HEAD_V2, run_graph
+from .grounded import grounded_ask
 from .live import MODEL, OLLAMA, Row
 from .preflight import Progress, deadline_ask, preflight, retrying
 from .runner import RESULTS
 from .sandbox import TASKS, run_task
+from .sandbox_tasks import Task
 
 ACTION_SCHEMA = {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 4}
 TASK_SECONDS = 150.0
@@ -61,6 +63,15 @@ def bound(
     client: httpx.Client, opts: Row, fmt: Any, n: int, raw: list[str]
 ) -> Callable[[str], Row]:
     return deadline_ask(make_ask(client, opts, fmt, n, raw), TASK_SECONDS)
+
+
+def grounded_arm(
+    task: Task, client: httpx.Client, opts: Row, raw: list[str]
+) -> Callable[[str], Row]:
+    def model(prompt: str, schema: dict[str, Any]) -> Row:
+        return bound(client, opts, schema, 128, raw)(prompt)
+
+    return grounded_ask(task, model)
 
 
 def row_for(arm: str, pas: str, res: Row, raw: list[str]) -> Row:
@@ -111,10 +122,12 @@ def run(only: str = "") -> str:
                     ),
                     file=out,
                 )
-                prog = Progress(len(PASSES) * len(TASKS) * (1 if only else 3), only or "p4b")
+                prog = Progress(
+                    len(PASSES) * len(TASKS) * (len(only.split(",")) if only else 3), only or "p4b"
+                )
                 for pas, opts in PASSES.items():
                     for i, task in enumerate(TASKS):
-                        order = [only] if only else ["loop_frozen", "loop_schema", "graph"]
+                        order = only.split(",") if only else ["loop_frozen", "loop_schema", "graph"]
                         k = i % len(order)
                         for arm in order[k:] + order[:k]:
                             raw: list[str] = []
@@ -123,6 +136,10 @@ def run(only: str = "") -> str:
                             elif arm == "loop_schema":
                                 res = run_task(
                                     task, bound(client, opts, ACTION_SCHEMA, 128, raw), "direct"
+                                )
+                            elif arm == "grounded":
+                                res = run_task(
+                                    task, grounded_arm(task, client, opts, raw), "direct"
                                 )
                             elif arm == "graph_v2":
                                 res = run_graph(
@@ -149,7 +166,7 @@ FAULT = {"retry", "alternate", "collision", "missing"}
 
 def summarize(path: str) -> None:
     rows = load(path)
-    for arm in ("loop_frozen", "loop_schema", "graph", "graph_v2"):
+    for arm in ("loop_frozen", "loop_schema", "graph", "graph_v2", "grounded"):
         rs = [r for r in rows if r["arm"] == arm]
         if not rs:
             continue

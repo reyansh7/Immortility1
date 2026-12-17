@@ -176,12 +176,20 @@ def instantiate(skill: Skill, goal: str, files: tuple[str, ...]) -> tuple[Step, 
 
 def _bind(skill: Skill, goal: str, files: tuple[str, ...]) -> tuple[Step, ...] | None:
     """Deterministic parameter binding plus generic op preconditions (also used for candidate validation)."""
+    got = _bind_state(skill, goal, set(files))
+    return None if got is None else got[0]
+
+
+def _bind_state(
+    skill: Skill, goal: str, present: set[str]
+) -> tuple[tuple[Step, ...], set[str]] | None:
+    """Like _bind but threads the set of present files, so skills can be composed sequentially."""
     if len(goal) > MAX_GOAL:
         return None
     m = re.match(skill.pattern, goal.strip())
     if not m:
         return None
-    present = set(files)
+    present = set(present)
     steps = []
     for i, (op, args) in enumerate(skill.template, 1):
         vals = tuple(m.group(v) if k == "p" else v for k, v in args)
@@ -204,7 +212,44 @@ def _bind(skill: Skill, goal: str, files: tuple[str, ...]) -> tuple[Step, ...] |
         if op == "delete":
             present.discard(vals[0])
         steps.append(Step(i, op, vals, ()))
-    return tuple(steps)
+    return tuple(steps), present
+
+
+class SkillLibrary:
+    """Approved skills only. A goal is served by exactly one skill, or by composing one skill per sentence.
+
+    Ambiguity (two skills match) or any unmatched sentence means no skill is used and the caller falls back.
+    """
+
+    def __init__(self, skills: list[Skill]):
+        self.skills = [s for s in skills if s.status == "approved"]
+
+    def matches(self, skill: Skill, text: str) -> bool:
+        return bool(re.match(skill.pattern, text.strip()))
+
+    def _unique(self, text: str) -> Skill | None:
+        hits = [s for s in self.skills if self.matches(s, text)]
+        return hits[0] if len(hits) == 1 else None
+
+    def select(self, goal: str, files: tuple[str, ...]) -> tuple[Step, ...] | None:
+        if len(goal) > MAX_GOAL:
+            return None
+        sentences = [x for x in re.split(r"(?<=\.)\s+", goal.strip()) if x]
+        if not sentences:
+            return None
+        present = set(files)
+        out: list[Step] = []
+        for sentence in sentences:
+            skill = self._unique(sentence)
+            if skill is None:
+                return None
+            got = _bind_state(skill, sentence, present)
+            if got is None:
+                return None
+            steps, present = got
+            base = len(out)
+            out.extend(Step(base + i, st.op, st.args, ()) for i, st in enumerate(steps, 1))
+        return tuple(out)
 
 
 def validate_skill(skill: Skill, tasks: list[Task]) -> Evidence:

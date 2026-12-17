@@ -15,6 +15,7 @@ import httpx
 from .exec_compare import ACTION_SCHEMA, bound
 from .exec_engine import SCHEMA, PlanError, Step, parse_plan
 from .exec_graph_run import run_graph
+from .grounded import grounded_ask
 from .live import Row
 from .sandbox import parse, run_task
 from .sandbox_tasks import Task
@@ -71,7 +72,27 @@ def graph_executor(
     return res, final
 
 
-EXECUTORS: dict[str, Executor] = {"loop": loop_executor, "graph": graph_executor}
+def grounded_executor(
+    task: Task, client: httpx.Client, opts: Row, context: str = ""
+) -> tuple[Row, tuple[Step, ...]]:
+    """Schema loop whose arguments are resource ids from an authorized table; the kernel still decides."""
+    raw: list[str] = []
+    framed = replace(task, goal=context + task.goal) if context else task
+
+    def model(prompt: str, schema: dict[str, Any]) -> Row:
+        return bound(client, opts, schema, 128, [])(prompt)
+
+    res = run_task(framed, grounded_ask(task, model, raw), "direct")
+    res["task"] = task.name
+    res["raw"] = raw
+    return res, executed_steps(res["trace"], raw)
+
+
+EXECUTORS: dict[str, Executor] = {
+    "loop": loop_executor,
+    "graph": graph_executor,
+    "grounded": grounded_executor,
+}
 
 
 def opts_pinned() -> dict[str, Any]:

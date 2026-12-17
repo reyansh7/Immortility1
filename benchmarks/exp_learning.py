@@ -119,7 +119,11 @@ def validation_tasks(seed: int = 3) -> list[Task]:
 
 
 def run_skill(skill: Skill, task: Task) -> Row | None:
-    steps = instantiate(skill, task.goal, tuple(task.initial))
+    return run_steps(instantiate(skill, task.goal, tuple(task.initial)), task)
+
+
+def run_steps(steps: tuple[Step, ...] | None, task: Task) -> Row | None:
+    """Execute a deterministic plan through the kernel and judge with the independent oracles."""
     if steps is None:
         return None
     try:
