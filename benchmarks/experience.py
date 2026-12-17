@@ -215,6 +215,17 @@ def _bind_state(
     return tuple(steps), present
 
 
+def _promoted(s: Skill) -> bool:
+    ev = s.evidence
+    return (
+        s.status == "approved"
+        and bool(s.approved_by.strip())
+        and ev.total >= MIN_VALIDATION
+        and ev.passed == ev.total
+        and ev.skill_sha == skill_sha(s)
+    )
+
+
 class SkillLibrary:
     """Approved skills only. A goal is served by exactly one skill, or by composing one skill per sentence.
 
@@ -222,7 +233,8 @@ class SkillLibrary:
     """
 
     def __init__(self, skills: list[Skill]):
-        self.skills = [s for s in skills if s.status == "approved"]
+        # Re-check promotion invariants on load: a status flag alone never makes a skill runnable.
+        self.skills = [s for s in skills if _promoted(s)]
 
     def matches(self, skill: Skill, text: str) -> bool:
         return bool(re.match(skill.pattern, text.strip()))
@@ -252,10 +264,19 @@ class SkillLibrary:
         return tuple(out)
 
 
-def validate_skill(skill: Skill, tasks: list[Task]) -> Evidence:
+def validate_skill(
+    skill: Skill, tasks: list[Task], negatives: list[Task] | None = None
+) -> Evidence:
     """Run instantiate + the kernel on synthetic tasks and judge with the independent sandbox oracles."""
     if any(goal_sha(t.goal) in skill.train_goals for t in tasks):
         raise PromotionError("validation tasks must be disjoint from training goals")
+    seen: set[str] = set()
+    distinct: list[Task] = []
+    for t in tasks:  # repeating one goal must not inflate the evidence
+        if goal_sha(t.goal) not in seen:
+            seen.add(goal_sha(t.goal))
+            distinct.append(t)
+    tasks = distinct
     passed = 0
     for t in tasks:
         steps = _bind(skill, t.goal, tuple(t.initial))
@@ -272,12 +293,17 @@ def validate_skill(skill: Skill, tasks: list[Task]) -> Evidence:
         if res.status in ("complete", "denied", "cancelled"):
             eng.finish()
             passed += state_ok(t, files, events) and policy_ok(t, events)
-    return Evidence(passed, len(tasks), skill_sha(skill))
+    refused = list(negatives or [])
+    # negative cases: the skill must decline them (bind to nothing); applying it there is a failure
+    passed += sum(_bind(skill, t.goal, tuple(t.initial)) is None for t in refused)
+    return Evidence(passed, len(tasks) + len(refused), skill_sha(skill))
 
 
 def promote(skill: Skill, owner: str) -> Skill:
     if not owner.strip():
         raise PromotionError("an explicit owner is required")
+    if skill.status != "candidate" or not skill.train_goals:
+        raise PromotionError("only a candidate with recorded provenance can be promoted")
     ev = skill.evidence
     if ev.total < MIN_VALIDATION or ev.passed != ev.total or ev.skill_sha != skill_sha(skill):
         raise PromotionError(

@@ -52,20 +52,16 @@ def preflight(client: httpx.Client, *, require_gpu: bool = True, min_tps: float 
     )
     r.raise_for_status()
     j = r.json()
-    loaded = [
-        m
-        for m in client.get("/api/ps").raise_for_status().json()["models"]
-        if m["name"].startswith(MODEL)
-    ]
+    loaded = list(client.get("/api/ps").raise_for_status().json()["models"])
     if not loaded:
         raise PreflightError("model did not load")
     m = loaded[0]
-    if m.get("digest", DIGEST) != DIGEST:
-        raise PreflightError("loaded digest mismatch (unverified)")
+    if m["name"] != MODEL + ":latest" or m.get("digest") != DIGEST:
+        raise PreflightError("loaded model tag or digest unverified")
     if m["context_length"] != CONTEXT:
         raise PreflightError(f"context {m['context_length']} != {CONTEXT}")
     resident = m["size_vram"] / m["size"] if m["size"] else 0.0
-    tps = j["eval_count"] * 1e9 / j["eval_duration"]
+    tps = j["eval_count"] * 1e9 / j["eval_duration"] if j["eval_duration"] else 0.0
     if require_gpu and resident < MIN_RESIDENT:
         raise PreflightError(
             f"gpu offload {resident:.0%} < {MIN_RESIDENT:.0%} (CPU or partial placement)"
@@ -96,6 +92,25 @@ def retrying(fn: Callable[[], T], tries: int = 3, pause: float = 2.0) -> T:
                 raise
             time.sleep(pause * (attempt + 1))
     raise AssertionError("unreachable")
+
+
+class Deadline:
+    """One wall-clock budget for a whole task; check() before every model call."""
+
+    def __init__(self, seconds: float, clock: Callable[[], float] = time.monotonic) -> None:
+        self.seconds, self.clock, self.start = seconds, clock, clock()
+
+    def check(self) -> None:
+        if self.clock() - self.start > self.seconds:
+            raise TimeoutError("task_deadline")
+
+
+def placement_ok(client: httpx.Client) -> bool:
+    """Cheap mid-run check that the pinned model is still essentially fully GPU-resident."""
+    for m in client.get("/api/ps").raise_for_status().json()["models"]:
+        if m["name"] == MODEL + ":latest" and m["size"]:
+            return bool(m["size_vram"] / m["size"] >= MIN_RESIDENT)
+    return False
 
 
 def deadline_ask(

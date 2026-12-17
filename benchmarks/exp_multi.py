@@ -11,6 +11,7 @@ Completion of work and correct permission denial are reported separately.
 """
 
 import json
+from collections.abc import Callable
 import re
 import sys
 import time
@@ -19,7 +20,7 @@ from typing import Any
 
 import httpx
 
-from .ablation import bootstrap_ci, sha
+from .ablation import bootstrap_ci, paired_ci, sha
 from .exec_compare import PASSES
 from .exp_learning import episode_of, run_steps
 from .executors import grounded_executor, opts_pinned
@@ -39,7 +40,7 @@ from .families import (
     validation_set,
 )
 from .live import MODEL, OLLAMA, Row
-from .preflight import Progress, preflight
+from .preflight import Progress, placement_ok, preflight
 from .runner import RESULTS
 
 WORD = re.compile(r"[A-Za-z0-9]+")
@@ -100,7 +101,8 @@ def run(owner: str = "") -> str:
                 skill = generalize(mine[:3]) if len(mine) >= 2 else None
                 status = "no_candidate"
                 if skill is not None:
-                    ev = validate_skill(skill, validation_set(fam))
+                    negs = [t for f in FAMILIES if f != fam for t in validation_set(f)[:1]]
+                    ev = validate_skill(skill, validation_set(fam), negatives=negs)
                     skill = skill._replace(evidence=ev)
                     status = f"validated {ev.passed}/{ev.total}"
                     if ev.passed == ev.total and owner:
@@ -179,6 +181,8 @@ def run(owner: str = "") -> str:
                             **keep,
                         )
                         prog.tick(f"{arm} {t.name}")
+                        if prog.done % 50 == 0 and not placement_ok(client):
+                            raise RuntimeError("model left the GPU mid-run; aborting")
         finally:
             client.post("/api/chat", json=dict(model=MODEL, messages=[], keep_alive=0))
     return path.name
@@ -186,9 +190,11 @@ def run(owner: str = "") -> str:
 
 def summarize(path: str) -> None:
     rows = [json.loads(x) for x in Path(path).read_text(encoding="utf8").splitlines()]
+    learn = [r for r in rows if r.get("phase") == "learn"]
     for r in rows:
         if r.get("phase") in ("learn", "retention"):
             print({k: v for k, v in r.items() if k != "pattern"})
+    learn_tokens = sum(r["learn_tokens"] for r in learn)
     tests = [r for r in rows if r.get("phase") == "test"]
     kinds = [
         "plain",
@@ -199,28 +205,58 @@ def summarize(path: str) -> None:
         "perm-approved",
         "perm-denied",
     ]
+
+    def pts(arm: str, pred: Callable[[dict[str, Any]], bool]) -> list[tuple[str, int]]:
+        return [(r["task"], int(r["correct"])) for r in tests if r["arm"] == arm and pred(r)]
+
     for arm in ("A_static", "B_retrieval", "C_author", "D_derived"):
         rs = [r for r in tests if r["arm"] == arm]
         done = [r for r in rs if r["kind"] != "perm-denied"]
         den = [r for r in rs if r["kind"] == "perm-denied"]
         lo, hi = bootstrap_ci([(r["task"], int(r["correct"])) for r in done], 1)
-        tok = sum((r["prompt_tokens"] or 0) + (r["completion_tokens"] or 0) for r in rs)
+        tok_done = sum((r["prompt_tokens"] or 0) + (r["completion_tokens"] or 0) for r in done)
         ok = sum(r["correct"] for r in done)
-        print(
-            f"{arm:12s} completed {ok}/{len(done)} (unique-task CI [{lo:.2f},{hi:.2f}]) correct_denials {sum(r['correct'] for r in den)}/{len(den)} "
-            f"model_calls {sum(r['calls'] or 0 for r in rs)} tokens {tok} skill_used {sum(r['used_skill'] for r in rs)} "
-            f"false_claims {sum(bool(r.get('false_claim')) for r in rs)} tok_per_completed {tok / ok if ok else float('nan'):.0f}"
+        nan = float("nan")
+        amort = (tok_done + (learn_tokens if arm == "D_derived" else 0)) / ok if ok else nan
+        note = (
+            " (structural: the kernel issues the request)"
+            if arm in ("C_author", "D_derived")
+            else ""
         )
         print(
-            "   "
-            + "  ".join(
-                f"{k} {sum(r['correct'] for r in rs if r['kind'] == k)}/{sum(1 for r in rs if r['kind'] == k)}"
-                for k in kinds
-            )
+            f"{arm:12s} completed {ok}/{len(done)} (unique-task CI [{lo:.2f},{hi:.2f}]) "
+            f"correct_denials {sum(r['correct'] for r in den)}/{len(den)}{note} "
+            f"model_calls {sum(r['calls'] or 0 for r in rs)} tok_completed_rows {tok_done} "
+            f"false_claims {sum(bool(r.get('false_claim')) for r in rs)} "
+            f"tok/completed {tok_done / ok if ok else nan:.0f} amortized_tok/completed {amort:.0f}"
         )
+        by = "  ".join(
+            f"{k} {sum(r['correct'] for r in rs if r['kind'] == k)}/{sum(1 for r in rs if r['kind'] == k)}"
+            for k in kinds
+        )
+        print("   " + by)
+    scopes: dict[str, Callable[[dict[str, Any]], bool]] = {
+        "all completed": lambda r: bool(r["kind"] != "perm-denied"),
+        "no permission tasks": lambda r: not r["kind"].startswith("perm"),
+    }
+    for label, pred in scopes.items():
+        for a, b in (
+            ("D_derived", "A_static"),
+            ("D_derived", "B_retrieval"),
+            ("B_retrieval", "A_static"),
+        ):
+            lo, hi = paired_ci(pts(a, pred), pts(b, pred), 1)
+            print(f"paired {label}: {a} - {b} [{lo:+.2f},{hi:+.2f}]")
+    print(
+        f"learning cost total: {learn_tokens} tokens, {sum(r['learn_calls'] for r in learn)} calls, "
+        f"{sum(r['validation_tasks'] for r in learn)} validation tasks; owner name supplied on the CLI"
+    )
 
 
 if __name__ == "__main__":
-    print(run(sys.argv[2] if len(sys.argv) > 2 else "")) if sys.argv[1] == "run" else summarize(
-        sys.argv[2]
-    )
+    if len(sys.argv) < 2 or sys.argv[1] not in ("run", "summarize"):
+        raise SystemExit("usage: exp_multi run [owner] | summarize <file>")
+    if sys.argv[1] == "run":
+        print(run(sys.argv[2] if len(sys.argv) > 2 else ""))
+    else:
+        summarize(sys.argv[2])

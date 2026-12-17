@@ -246,9 +246,13 @@ def demo_episodes(fam: str) -> list[Episode]:
 
 
 def author_demo_skill(fam: str) -> Skill:
+    from .experience import promote, validate_skill
+
     s = generalize(demo_episodes(fam))
     assert s is not None
-    return s._replace(status="approved", approved_by="author-demonstration")
+    others = [t for f in FAMILIES if f != fam for t in validation_set(f)[:1]]
+    ev = validate_skill(s, validation_set(fam), negatives=others)
+    return promote(s._replace(evidence=ev), owner="author-demonstration")
 
 
 Gen = Callable[[str], list[Task]]

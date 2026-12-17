@@ -17,7 +17,7 @@ from .exec_engine import SCHEMA
 from .exec_graph_run import HEAD_V2, run_graph
 from .grounded import grounded_ask
 from .live import MODEL, OLLAMA, Row
-from .preflight import Progress, deadline_ask, preflight, retrying
+from .preflight import Deadline, Progress, deadline_ask, preflight, retrying
 from .runner import RESULTS
 from .sandbox import TASKS, run_task
 from .sandbox_tasks import Task
@@ -68,8 +68,11 @@ def bound(
 def grounded_arm(
     task: Task, client: httpx.Client, opts: Row, raw: list[str]
 ) -> Callable[[str], Row]:
+    budget = Deadline(TASK_SECONDS)
+
     def model(prompt: str, schema: dict[str, Any]) -> Row:
-        return bound(client, opts, schema, 128, raw)(prompt)
+        budget.check()
+        return make_ask(client, opts, schema, 128, raw)(prompt)
 
     return grounded_ask(task, model)
 

@@ -110,8 +110,7 @@ tasks (`backup-edit`), the expected one, so it does not capture unrelated tasks.
 **What this does and does not show.**
 - Demonstrated: a verified, quarantined, human-promoted skill derived from the model's *own* successful episodes reproduces the
   performance of a hand-written skill on unseen *same-shape* variants, at lower token cost than the unaided model, with no policy
-  violations including the permission-denied case. Learning cost is recovered within the first few uses, because the unaided
-  baseline is essentially zero on this family.
+  violations including the permission-denied case. **Correction (see section 7):** the "recovered within a few uses" claim was premature — the unaided baseline succeeded 0 times, so tokens per successful task cannot be compared; a measured break-even is given in section 7 on a stronger baseline.
 - **Not demonstrated:** broad transfer. Name-shifted and misleading variants (0/12) are not matched by the skill, so they fall back
   to the model, which fails — the skill is deliberately narrow and refuses to fire on look-alikes rather than misapplying.
   Retrieval examples did not help (B 0/48) and nearly doubled tokens. One family, one model, 16 unseen tasks; the unaided baseline
@@ -161,3 +160,67 @@ Reproduce: see `docs/PHASE4A_RESULTS.md` plus `python -m benchmarks.cohort_run r
 - Learning transfer is narrow (same-shape goals only). Broadening it (name-shifted/misleading) needs a second skill or a safer
   parametrization and a fresh test set; not attempted to avoid tuning on the inspected tests.
 - Compiler author = cohort author; independent prompt authorship is still pending. Flag stays off.
+
+## 7. Phase 4 follow-up: grounding, three families, review (all GPU-verified, portable CUDA)
+
+### 7.1 Generalizer audit (does it discover procedures or fill a template?)
+`experience.generalize` is genuine anti-unification: from >=2 verified episodes with the same op sequence it finds which argument
+columns vary, binds them to the goal text, and emits a regex plus an op template. It contains no task-specific constants and never sees
+oracles; oracles only decide which episodes count as verified. **Limits:** (1) the goal sentence must be identical up to parameter
+values, so the pattern *is* the generator's sentence template and "plain" test goals share the training surface form — plain success
+is same-form reuse, not semantic transfer; (2) one op-sequence per skill; no learned conditions or dependencies; (3) composition is a
+hand-coded sentence splitter over independently learned skills. Phrase-level paraphrases are never matched (by design, safe).
+
+### 7.2 State-grounded resource ids (`benchmarks/grounded.py`)
+The model picks an operation and resource ids from a table of authorized/known names; the wrapper resolves ids to the loop's normal
+action array and the kernel still authorizes everything. First attempt scored 4/93: root cause (found from raw replies) was the
+`request` boolean being first and set true on almost every action; moving it last and specifying exactly when to use it fixed it.
+Development set (31 tasks x 3, inspected, so not fresh): grounded **60/93** vs schema loop 48/93, paired [-0.04, +0.29] (not significant);
+invalid operations 26 -> 4; false claims 4 -> 14; tokens/run +79 %. A development signal only. It became the baseline for the learning study.
+
+### 7.3 Three-family learning study (frozen before the run; test-set hash pinned in `test_families.py`)
+Families: backup-edit, archive-remove, stage-publish; 46 frozen unseen tasks (4 plain, 2 paraphrase, 2 shifted, 2 misleading, 2 approved,
+2 denied per family, plus 4 compound) x 3 sampling passes, 4 arms, local file `p4c2-multi-1797507841286224000.jsonl` (sha256 `ae32e5fe77aa0957…`).
+Strong baseline = the grounded loop (non-zero: 43/120). Learning stream per family stops at 3 verified episodes.
+
+| arm | completed (excl. denials) /120 | unique-task CI | correct denials /18 | tokens per completed (amortized) |
+|---|---|---|---|---|
+| A static grounded model | 43 | [0.23, 0.50] | 0 (model must request approval itself) | 2192 |
+| B raw retrieval (2 similar verified episodes) | 47 | [0.25, 0.54] | 0 | 2761 |
+| C author-demonstrated skills | 92 | [0.63, 0.89] | 18 (structural) | 419 |
+| D skills derived from the model's own episodes | 92 | [0.63, 0.89] | 18 (structural) | 419 (644 incl. learning) |
+
+By kind (A / B / D, of 36,18,18,18,12,18): plain 17/26/36; paraphrase 14/12/14; shifted 0/0/0; misleading 12/9/12; compound 0/0/12;
+perm-approved 0/0/18. Paired D - A, all completed [+0.27, +0.56]; **excluding permission tasks** (where the kernel issues approval requests for
+skills by construction) [+0.17, +0.45]; D - B [+0.10, +0.43]; B - A [-0.15, +0.22] (retrieval gain not established).
+Where the form is unseen (paraphrase + misleading) D equals A exactly (26/36): the skills correctly refuse and fall back, with no harm
+and no gain. Shifted-environment tasks: 0 for every arm. Compound goals: 12/12 by composing two approved skills vs 0/12 without them.
+Negative transfer: no skill fired on another family's or a look-alike goal (misleading D = A). Retention: earlier families' fixed
+tests 8/8 after each later family (trivially expected: patterns are disjoint and skills deterministic — this shows no interference, not
+robust retention).
+
+**Learning cost:** 68 model calls, 20,718 tokens over the three streams (backup-edit 15 attempts to get 3 verified episodes), plus 12
+validation tasks and 3 promotions. Saving vs the static baseline is about 1,773 tokens per completed task, so the **break-even estimate
+is about 12 completed tasks of these families** (valid only because the baseline now succeeds on some tasks; human authoring and
+maintenance cost not counted). C and D are identical because the derived skills equal the demonstrated ones — the pipeline
+re-discovered the procedure; it did not discover anything the author hadn't written.
+
+### 7.4 Independent code review (read-only subagent) and fixes
+Findings applied with tests: per-task deadline reset on every call in the grounded arm (now one `Deadline` per task); library trusted
+`status` alone (now re-checks approver, evidence bound to the skill hash, passed==total>=3; the author control now goes through
+validate+promote); evidence could be inflated by repeating one goal (now distinct goals only) and had no refusal cases (negatives
+supported and used); `promote` accepts only candidates with provenance; tokens-per-completed mixed rows and ignored learning cost
+(now completed rows only, plus amortized column); denial counts for skill arms labelled structural; paired CIs added; preflight
+digest check passed when the digest was missing and accepted any tag with the model prefix (now exact), zero eval duration crashed
+(now a preflight error), no mid-run recheck (GPU residency checked every 50 rows in the multi-family run); prompt parsing could be
+poisoned by goal text (now anchored, fails loudly). Open: the frozen multi-family run predates these fixes; behaviour of the deterministic
+skill path is unchanged, but validation-with-negatives of the learned skills was verified by unit tests and not re-run live. Promotion
+is still an operator-supplied name on the command line, not an authenticated approval event.
+
+### 7.5 Benchmark vs product gap
+The loop, grounded executor, graph, journal and skill library exist only under `benchmarks/`. The broker runs agents through Hermes
+(`agent_bridge.py`, `hermes_gateway.py`); AGENTS.md rule 4 forbids a parallel homegrown agent loop, so these executors must not be
+wired in as-is. Only the context compiler (flag off) is in the broker. The path forward is: constrain/ground tool arguments inside
+the Hermes tool surface, and surface approved skills as broker-side procedures — a design task with its own tests, not done here.
+Nothing validated enough to integrate was integrated. Full regression: 776 passed for `services/` (one invocation, 3 min) and the
+benchmark/compiler tests (all green via the gate script) after the final changes.

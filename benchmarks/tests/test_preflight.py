@@ -23,6 +23,7 @@ def server(
     tps: float = 60.0,
     digest: str = DIGEST,
     loaded_first: bool = False,
+    zero_eval: bool = False,
 ) -> httpx.Client:
     state = {"ps_calls": 0}
 
@@ -55,6 +56,10 @@ def server(
             body = json.loads(req.content)
             if not body.get("messages"):
                 return httpx.Response(200, json={})
+            if zero_eval:
+                return httpx.Response(
+                    200, json=dict(eval_count=0, eval_duration=0, message=dict(content=""))
+                )
             n = 64
             return httpx.Response(
                 200,
@@ -121,3 +126,47 @@ def test_deadline_ask_aborts_after_budget() -> None:
     t[0] = 11.0
     with pytest.raises(TimeoutError):
         ask("b")
+
+
+def test_missing_digest_or_foreign_tag_in_ps_is_rejected() -> None:
+    import httpx as _h
+
+    def handler(req: _h.Request) -> _h.Response:
+        p = req.url.path
+        if p == "/api/tags":
+            return _h.Response(200, json=dict(models=[dict(name=MODEL + ":latest", digest=DIGEST)]))
+        if p == "/api/show":
+            return _h.Response(200, json=dict(details=dict(quantization_level="Q4_K_M")))
+        if p == "/api/ps":
+            first = not hasattr(handler, "seen")
+            handler.seen = True  # type: ignore[attr-defined]
+            m = (
+                []
+                if first
+                else [dict(name=MODEL + "-evil:latest", size=1, size_vram=1, context_length=4096)]
+            )
+            return _h.Response(200, json=dict(models=m))
+        return _h.Response(
+            200, json=dict(eval_count=64, eval_duration=int(1e9), message=dict(content="x"))
+        )
+
+    with pytest.raises(PreflightError, match="load|digest|tag"):
+        preflight(_h.Client(base_url="http://t", transport=_h.MockTransport(handler)))
+
+
+def test_zero_eval_duration_is_a_preflight_error_not_a_crash() -> None:
+    with pytest.raises(PreflightError, match="throughput"):
+        preflight(server(zero_eval=True))
+
+
+def test_deadline_is_one_budget_per_task_not_per_call() -> None:
+    from benchmarks.preflight import Deadline
+
+    t = [0.0]
+    d = Deadline(10, clock=lambda: t[0])
+    d.check()
+    t[0] = 6.0
+    d.check()
+    t[0] = 11.0
+    with pytest.raises(TimeoutError):
+        d.check()

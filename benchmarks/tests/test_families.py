@@ -1,6 +1,8 @@
 import hashlib
 import json
 
+import pytest
+
 
 from benchmarks.exec_engine import Engine
 from benchmarks.experience import SkillLibrary, generalize
@@ -96,3 +98,68 @@ def test_frozen_test_set_hash_is_pinned() -> None:
     digest = hashlib.sha256(json.dumps(names).encode()).hexdigest()
     assert digest == "02b46095d2e1c52638ed58368d2ef68111a10d046f49a28d86d270b079d6d2f1"
     assert len(names) == 46
+
+
+def test_library_rejects_skills_that_skipped_validation_or_promotion() -> None:
+    from benchmarks.experience import Evidence
+
+    raw = generalize(
+        __import__("benchmarks.families", fromlist=["demo_episodes"]).demo_episodes(FAMILIES[0])
+    )
+    assert raw is not None
+    forged = raw._replace(status="approved", evidence=Evidence(0, 0), approved_by="")
+    assert SkillLibrary([forged]).skills == []
+    unbound = raw._replace(
+        status="approved", approved_by="x", evidence=Evidence(3, 3, "not-this-skill")
+    )
+    assert SkillLibrary([unbound]).skills == []
+    assert len(library().skills) == 3  # the author control goes through validate + promote too
+
+
+def test_ambiguous_sentence_is_refused() -> None:
+    a = author_demo_skill(FAMILIES[0])
+    twin = a._replace(id="twin")
+    t = family_tests(FAMILIES[0])[0][1]
+    assert SkillLibrary([a]).select(t.goal, tuple(t.initial)) is not None
+    assert SkillLibrary([a, twin]).select(t.goal, tuple(t.initial)) is None
+
+
+def test_composition_threads_state_and_refuses_an_existing_destination() -> None:
+    lib = library()
+    goal = "Archive memo as bak, then remove memo. Write v to bak, then publish bak to snap."
+    assert lib.select(goal, ("memo", "snap")) is None  # snap already exists: copy would clobber
+    assert lib.select(goal, ("memo",)) is not None
+
+
+def test_promotion_requires_distinct_validation_goals_and_candidate_status() -> None:
+    from benchmarks.experience import PromotionError, promote, validate_skill
+
+    cand = generalize(
+        __import__("benchmarks.families", fromlist=["demo_episodes"]).demo_episodes(FAMILIES[0])
+    )
+    assert cand is not None
+    same = [validation_set(FAMILIES[0])[0]] * 3
+    ev = validate_skill(cand, same)
+    assert ev.total == 1  # duplicates collapse to one distinct goal
+    with pytest.raises(PromotionError):
+        promote(cand._replace(evidence=ev), owner="o")
+    good = validate_skill(cand, validation_set(FAMILIES[0]))
+    done = promote(cand._replace(evidence=good), owner="o")
+    with pytest.raises(PromotionError):
+        promote(done, owner="o")  # already approved: not a candidate
+
+
+def test_negative_cases_must_be_refused_for_evidence_to_pass() -> None:
+    from benchmarks.experience import validate_skill
+
+    cand = generalize(
+        __import__("benchmarks.families", fromlist=["demo_episodes"]).demo_episodes(FAMILIES[0])
+    )
+    assert cand is not None
+    pos = validation_set(FAMILIES[0])
+    refuse = [t for _, t in family_tests(FAMILIES[1]) if _ == "plain"][:1]
+    ok = validate_skill(cand, pos, negatives=refuse)
+    assert ok.passed == ok.total == len(pos) + 1
+    matching = [t for _, t in family_tests(FAMILIES[0]) if _ == "plain"][:1]
+    bad = validate_skill(cand, pos, negatives=matching)
+    assert bad.passed == bad.total - 1

@@ -82,8 +82,14 @@ def grounded_ask(
     """Wrap a structured-output model call so the unchanged loop sees plain action arrays."""
 
     def ask(prompt: str) -> Row:
-        m = re.search(r"Files: (\[.*?\])\n", prompt)
-        existing = json.loads(m.group(1)) if m else []
+        # Anchored to the loop's own Files line (immediately before History): goal text cannot forge it.
+        m = re.search(r"\nFiles: (\[[^\n]*\])\nHistory", prompt)
+        if m is None:
+            raise GroundingError("prompt has no file table marker")
+        try:
+            existing = [str(x) for x in json.loads(m.group(1))]
+        except (ValueError, TypeError) as exc:
+            raise GroundingError("file table is not json") from exc
         ids = resource_table(task, existing)
         block = (
             "\nResources (choose by id): "
