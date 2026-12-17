@@ -7,7 +7,7 @@ import httpx
 
 from .config import Settings
 from .contracts import BrokerError
-from .dialogue import chat_system
+from .context_compiler import compiled_system
 from .ledger import (
     estimate_input_tokens,
     fit_prompt,
@@ -26,7 +26,7 @@ def chat_plan(
         [
             {
                 "role": "system",
-                "content": chat_system(offer.provider, offer.model_id),
+                "content": compiled_system(offer.provider, offer.model_id, content),
             },
             *history,
             {"role": "user", "content": content},
