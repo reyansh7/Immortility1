@@ -380,3 +380,5 @@ Reviewer-noted overclaim risks adopted into the write-up: author-demonstrated ep
 circular (exemplars from the same phrases); "15/18 proposals" counts any non-zero similarity. Unverified: the reviewer's concern that field order in `grounded.py` may change only
 `properties` and not `required` — the measured 60/93 vs 6/93 difference shows the order *did* change behaviour, so the ablation is not a no-op.
 Final offline comparison on the fixed code (`p4b-semantic-` newest file, sha prefix shown in the commit message) reproduces the numbers above exactly.
+Live semantic pass rerun on the fixed code (`p4b-semlive-1797520707493535600.jsonl`, sha prefix `24437586605fb407`): identical to the pre-fix pass — parse 12/64, parse_admit 10/64, loop 24/64,
+0 wrong executions in the new arms, same token totals. The stricter model-parse checks therefore removed no completion the model had earned on this set.
