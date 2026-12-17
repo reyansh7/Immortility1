@@ -65,8 +65,18 @@ def bound(
     return deadline_ask(make_ask(client, opts, fmt, n, raw), TASK_SECONDS)
 
 
+ABLATION_ARMS = {
+    f"grounded_{o}_{w}": (o == "first", w) for o in ("first", "last") for w in ("explicit", "terse")
+}
+
+
 def grounded_arm(
-    task: Task, client: httpx.Client, opts: Row, raw: list[str]
+    task: Task,
+    client: httpx.Client,
+    opts: Row,
+    raw: list[str],
+    request_first: bool = False,
+    wording: str = "explicit",
 ) -> Callable[[str], Row]:
     budget = Deadline(TASK_SECONDS)
 
@@ -74,7 +84,7 @@ def grounded_arm(
         budget.check()
         return make_ask(client, opts, schema, 128, raw)(prompt)
 
-    return grounded_ask(task, model)
+    return grounded_ask(task, model, request_first=request_first, wording=wording)
 
 
 def row_for(arm: str, pas: str, res: Row, raw: list[str]) -> Row:
@@ -143,6 +153,13 @@ def run(only: str = "") -> str:
                             elif arm == "grounded":
                                 res = run_task(
                                     task, grounded_arm(task, client, opts, raw), "direct"
+                                )
+                            elif arm in ABLATION_ARMS:
+                                first, wording = ABLATION_ARMS[arm]
+                                res = run_task(
+                                    task,
+                                    grounded_arm(task, client, opts, raw, first, wording),
+                                    "direct",
                                 )
                             elif arm == "graph_v2":
                                 res = run_graph(

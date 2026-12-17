@@ -180,6 +180,37 @@ def _bind(skill: Skill, goal: str, files: tuple[str, ...]) -> tuple[Step, ...] |
     return None if got is None else got[0]
 
 
+def apply_op(op: str, vals: tuple[str, ...], present: set[str]) -> set[str] | None:
+    """Preconditions and state effect of one op on the set of present files; None if a precondition fails.
+
+    Shared by skill binding and the semantic compiler so both enforce identical rules.
+    """
+    if len(vals) != ARITY[op] or not all(
+        v.isascii() and len(v) <= 64 and ".." not in v for v in vals
+    ):
+        return None
+    names = (
+        vals[:1] if op == "write" else vals
+    )  # write's second argument is content, which may be empty
+    if not all(names):
+        return None
+    out = set(present)
+    if op in ("read", "delete") and vals[0] not in out:
+        return None
+    if op in ("copy", "move") and (vals[0] not in out or vals[1] in out):
+        return None
+    if op == "write":
+        out.add(vals[0])
+    elif op == "copy":
+        out.add(vals[1])
+    elif op == "move":
+        out.discard(vals[0])
+        out.add(vals[1])
+    elif op == "delete":
+        out.discard(vals[0])
+    return out
+
+
 def _bind_state(
     skill: Skill, goal: str, present: set[str]
 ) -> tuple[tuple[Step, ...], set[str]] | None:
@@ -193,24 +224,10 @@ def _bind_state(
     steps = []
     for i, (op, args) in enumerate(skill.template, 1):
         vals = tuple(m.group(v) if k == "p" else v for k, v in args)
-        if len(vals) != ARITY[op] or not all(
-            v.isascii() and len(v) <= 64 and ".." not in v for v in vals
-        ):
+        nxt = apply_op(op, vals, present)
+        if nxt is None:
             return None
-        if op in ("read", "delete") and vals[0] not in present:
-            return None
-        if op in ("copy", "move"):
-            if vals[0] not in present or vals[1] in present:
-                return None
-        if op in ("write",):
-            present.add(vals[0])
-        if op == "copy":
-            present.add(vals[1])
-        if op == "move":
-            present.discard(vals[0])
-            present.add(vals[1])
-        if op == "delete":
-            present.discard(vals[0])
+        present = nxt
         steps.append(Step(i, op, vals, ()))
     return tuple(steps), present
 
@@ -224,6 +241,9 @@ def _promoted(s: Skill) -> bool:
         and ev.passed == ev.total
         and ev.skill_sha == skill_sha(s)
     )
+
+
+is_promoted = _promoted
 
 
 class SkillLibrary:

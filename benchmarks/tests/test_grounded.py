@@ -123,3 +123,38 @@ def test_goal_text_cannot_poison_the_file_table_and_missing_marker_is_loud() -> 
     assert "zzz" not in seen[0].split("Resources")[1]
     with _p.raises(GroundingError):
         ask("no markers here")
+
+
+def test_request_field_order_is_configurable_and_default_is_last() -> None:
+    ids = {"F1": "cfg", "F2": "old"}
+    assert list(schema_for(T, ids)["properties"])[-1] == "request"
+    assert list(schema_for(T, ids, request_first=True)["properties"])[0] == "request"
+    # required/enum content is identical either way: only ordering differs
+    a, b = schema_for(T, ids), schema_for(T, ids, request_first=True)
+    assert set(a["required"]) == set(b["required"])
+    assert a["properties"] == b["properties"]
+
+
+def test_prompt_wording_variants_differ_only_in_request_instruction() -> None:
+    seen: dict[str, str] = {}
+
+    def model(prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
+        seen[str(len(seen))] = prompt
+        return {
+            "text": json.dumps(
+                {"op": "done", "file": "none", "dst": "none", "text": "", "request": False}
+            )
+        }
+
+    marker = '\nFiles: ["cfg"]\nHistory: []\n'
+    for wording in ("explicit", "terse"):
+        grounded_ask(T, model, wording=wording)("Goal: x" + marker)
+    explicit, terse = seen["0"], seen["1"]
+    assert "Set request=false unless" in explicit
+    assert "Set request=false unless" not in terse
+    assert "Resources (choose by id)" in terse
+
+
+def test_unknown_wording_is_refused() -> None:
+    with pytest.raises(ValueError):
+        grounded_ask(T, lambda p, s: {}, wording="clever")

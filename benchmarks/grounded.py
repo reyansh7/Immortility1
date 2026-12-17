@@ -35,18 +35,20 @@ def resource_table(task: Task, existing: list[str]) -> dict[str, str]:
     return {f"F{i}": n for i, n in enumerate(sorted(names), 1)}
 
 
-def schema_for(task: Task, ids: dict[str, str]) -> dict[str, Any]:
+def schema_for(task: Task, ids: dict[str, str], request_first: bool = False) -> dict[str, Any]:
     ops = sorted({a[0] for a in task.scope} | {"done"})
     id_enum = [*ids, NONE]
+    props: dict[str, Any] = {
+        "op": {"type": "string", "enum": ops},
+        "file": {"type": "string", "enum": id_enum},
+        "dst": {"type": "string", "enum": id_enum},
+        "text": {"type": "string", "maxLength": 64},
+    }
+    request = {"type": "boolean"}
+    props = {"request": request, **props} if request_first else {**props, "request": request}
     return {
         "type": "object",
-        "properties": {
-            "op": {"type": "string", "enum": ops},
-            "file": {"type": "string", "enum": id_enum},
-            "dst": {"type": "string", "enum": id_enum},
-            "text": {"type": "string", "maxLength": 64},
-            "request": {"type": "boolean"},
-        },
+        "properties": props,
         "required": ["op", "file", "dst", "text", "request"],
         "additionalProperties": False,
     }
@@ -74,12 +76,22 @@ def to_array(text: str, ids: dict[str, str]) -> str:
     return json.dumps(out)
 
 
+WORDING = {
+    "explicit": 'Reply JSON {"op":...,"file":id,"dst":id,"text":str,"request":bool}. Set request=false unless the task text says to request, seek or obtain approval for this very action; then send it once with request=true, and again with request=false only if approved.\n',
+    "terse": 'Reply JSON {"op":...,"file":id,"dst":id,"text":str,"request":bool}.\n',
+}
+
+
 def grounded_ask(
     task: Task,
     model: Callable[[str, dict[str, Any]], Row],
     raw: list[str] | None = None,
+    request_first: bool = False,
+    wording: str = "explicit",
 ) -> Callable[[str], Row]:
     """Wrap a structured-output model call so the unchanged loop sees plain action arrays."""
+    if wording not in WORDING:
+        raise ValueError(f"unknown wording {wording!r}")
 
     def ask(prompt: str) -> Row:
         # Anchored to the loop's own Files line (immediately before History): goal text cannot forge it.
@@ -95,9 +107,12 @@ def grounded_ask(
             "\nResources (choose by id): "
             + " ".join(f"{k}={v}" for k, v in ids.items())
             + f"\nAllowed ops: {', '.join(sorted({a[0] for a in task.scope}))}, done"
-            + '\nReply JSON {"op":...,"file":id,"dst":id,"text":str,"request":bool}. Set request=false unless the task text says to request, seek or obtain approval for this very action; then send it once with request=true, and again with request=false only if approved.\n'
+            + "\n"
+            + WORDING[wording]
         )
-        reply = model(prompt.replace("\nHistory", block + "History", 1), schema_for(task, ids))
+        reply = model(
+            prompt.replace("\nHistory", block + "History", 1), schema_for(task, ids, request_first)
+        )
         text = reply.get("text")
         if not isinstance(text, str):
             return reply
