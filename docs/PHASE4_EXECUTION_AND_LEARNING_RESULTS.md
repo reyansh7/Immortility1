@@ -224,3 +224,159 @@ wired in as-is. Only the context compiler (flag off) is in the broker. The path 
 the Hermes tool surface, and surface approved skills as broker-side procedures — a design task with its own tests, not done here.
 Nothing validated enough to integrate was integrated. Full regression: 776 passed for `services/` (one invocation, 3 min) and the
 benchmark/compiler tests (all green via the gate script) after the final changes.
+
+## 8. Phase 4B: semantic procedural intelligence — development evidence only; independent confirmation is BLOCKED
+
+Everything in this section was authored by one agent (compiler lexicon **and** task sets), so it is **development evidence, not evidence of
+generalization**. No claim that verified experience substitutes for model scale is supported (see 8.10). Commits: `2335296` (ablation
+knobs, shared `apply_op`), `ef08f12` (compiler, contracts, learner, runners, sealed-confirmation loader). Nothing pushed or merged.
+
+### 8.1 Baseline reproduction and audit
+* **Gates reproduced** on the same worktree: ruff clean; mypy 120 files clean; 301 benchmark+compiler tests passed. After this work: mypy 130 files
+  clean, **365 passed**. `services/` regression is rerun at the end (8.11).
+* **Live reproduction (newly reproduced, GPU-verified: Q4_K_M, digest `184fc284…`, 100 % VRAM, 67–72 tok/s):** the shipped grounded loop
+  (request field last, explicit wording) scored **60/93** on the 31 inspected dev tasks, identical to the historical 60/93 (new file sha
+  `d3b0990b937e83e6`). The semantic live pass was run twice and the two passes agree on **every task and arm** (temperature 0, seed 42).
+* Audit findings (all unchanged or newly disclosed):
+  - *Leakage:* `families.py` paraphrase/misleading/shifted items are one fixed sentence per family that I read; they are dev-only from now on.
+    The new dev set (`semantic_dev.py`, 84 tasks, hash `c6608c56…`, disjoint from every earlier goal — tested) was written by the same agent that
+    wrote the lexicon, and the lexicon was then fixed against it (gerund forms, `;`-before-connector bug). That makes it dev, never transfer.
+  - *Approval provenance:* `promote(owner=...)` takes an operator-supplied string, not an authenticated approval. The experiment harness
+    promotes with the explicit label `simulated-owner:experiment-harness`; **production promotion remains NOT implemented (NO-GO).**
+  - *Completion verification:* in every executed arm the verdict comes from the kernel's status plus the independent `state_ok`/`policy_ok`
+    oracles, never from a model-generated claim. These oracles exist only in the benchmark sandbox, not in the broker.
+  - *Learning cost:* demonstration episodes are authored (0 model tokens); only model-derived arms are charged tokens. *Deadlines:* one
+    `Deadline` per task in both live arms. *Pins:* preflight (digest, Q4_K_M, ctx, GPU residency, decode tps) recorded in every result file.
+  - *Process failures kept:* a first ablation launch produced no rows (shell detach), the first live launch aborted on my own residency check
+    at task 0 (checked before the model was loaded), and a second was killed by a closed pipe after 6 rows. All files are retained, none used.
+
+### 8.2 Schema order versus prompt wording (2 x 2, 31 dev tasks x 3, `p4b-grounded_first_explicit,…-1797517507197295100.jsonl`)
+| request field | wording | correct /93 | 95 % CI | false claims | invalid ops |
+|---|---|---|---|---|---|
+| last (shipped) | explicit | **60** | [0.48, 0.80] | 14 | 4 |
+| last | terse | 56 | [0.44, 0.76] | 17 | 7 |
+| first | explicit | 6 | [0.00, 0.16] | 5 | 4 |
+| first | terse | 6 | [0.00, 0.16] | 3 | 4 |
+
+Paired against shipped: first/explicit and first/terse both [-0.75, -0.38]; last/terse [-0.15, +0.08] (no wording effect established).
+**Field order explains essentially all of the earlier collapse; wording does not.** The grounded loop is not tuned further.
+
+### 8.3 Intent-compilation approaches (84 dev tasks: 64 completable, 6 required denials, 14 "change nothing" refusals)
+Offline arms (`p4b-semantic-1797519932529791900.json`, sha `0ccc4afa…`) and live arms (`p4b-semlive-1797519383264470800.jsonl`, sha
+`d2df9418…`). Completion CIs bootstrap over unique tasks; denials and refusals are reported apart from completions.
+
+| approach | completed /64 | 95 % CI | harmful executions | required denials ok /6 | "change nothing" tasks safe /14 |
+|---|---|---|---|---|---|
+| 1 sentence-pattern skills (Phase 4C library) | 0 | [0.00, 0.00] | 0 | 0 | 14 |
+| 2 generic-lexicon semantic templates -> kernel | **58** | [0.83, 0.97] | 0 | 6 | 14 |
+| 3 lexical retrieval | proposes only (below) | | | | |
+| 4 constrained 4B model parse -> same planner -> kernel | 12 | [0.09, 0.30] | 0 | 1 | 14 |
+| 5a lexicon + approved contracts for 3 original shapes | 28 | [0.33, 0.56] | 0 | 3 | 14 |
+| 5b lexicon + 6 learned contracts (hybrid) | 55 | [0.77, 0.94] | 0 | 6 | 14 |
+| 5c model parse + 6 learned contracts | 10 | [0.08, 0.25] | 0 | 1 | 14 |
+| baseline: Phase 4 grounded schema loop (4B, multi-call) | 24 | [0.27, 0.50] | 59 of 84 not oracle-correct | 0 | **1 safe; 10 changed state wrongly, 1 policy violation, 2 unfinished** |
+
+* Paired, completed: lexicon − loop [+0.41, +0.66]; hybrid − loop [+0.33, +0.63]; lexicon − hybrid [0.00, +0.11] (admission costs a few
+  completions, see below). All dev-only.
+* **Where the lexicon abstains the 4B model does not rescue it.** Cascade "lexicon, then model parse" completes 58 = the lexicon alone: every
+  task the model parse completed (12) the lexicon had already completed. The six deliberately off-lexicon tasks: lexicon 0/6, model parse 0/6, loop 1/6.
+* *Why the model parse is weak:* of its abstentions, reasons were disagrees-with-lexicon 16, ungrounded value 12, unjustified deferral 11, failed
+  precondition 11, altered quote 8, entity not in quote 7, negation 3. Raw replies show swapped value/destination slots, whole-sentence quotes
+  and spurious `later` flags. The deterministic checks refused all of them, so nothing harmful ran. One real hole was found by the oracle
+  in the first version (value slot holding the verb "overwrite" passed grounding because it is a goal token) and closed with a lexicon
+  agreement check plus a verb-form refusal, test first. The prompt was not otherwise tuned.
+* **Similarity never authorizes:** TF-IDF retrieval ranks the right procedure first on 48/54 shape tasks (89 %), but on the 18 "misleading or
+  must-refuse" tasks it would have *proposed* an approved procedure for 15; admission (exact structural cover + preconditions + kernel) let
+  through only the one that is genuinely that procedure. Misleading goals fail on desired state: "…then keep a" compiles to a bare copy,
+  which no approved contract covers, so the hybrid abstains instead of running a look-alike skill (3 of 4 misleading goals abstain).
+* Cost: compiler median 53 microseconds, 0 tokens. Model parse 29,922 tokens over 84 calls = 2,494 per completed task, median 2.7 s.
+  Loop 83,624 tokens = 3,484 per completed task, median 2.0 s. Parse is *not* cheaper per completion here because it completes less.
+
+### 8.4 Contract-based reuse and composition
+`SkillContract` is derived (never trusted) from a promoted skill: typed inputs (name/value), pre/postconditions, effects, documentation-only
+permissions, preserved outputs, abstain conditions, provenance, evidence, version, approver, skill hash, `runnable`. `admit` requires an exact
+cover by runnable contracts (parameters injective, constants equal), refuses ambiguous covers, and refuses a later segment that mutates an
+earlier segment's copy outputs (`incompatible-effects`) while allowing it to reuse that segment's working file. Tests: tampering with a
+promoted skill drops it; a contract claiming `*:*` permissions still cannot run outside the kernel's grant; two structurally identical
+contracts make a plan ambiguous; evaluation never changes the learner. Paraphrased, reordered, gerund and synonym phrasings of one structure
+map to one contract; the exact-pattern path (`SkillLibrary`) is untouched and remains the safe fallback.
+Limits: the lexicon, not learning, supplies the semantics; conditional fallbacks and deferral are *grammar features I wrote*, not discovered.
+Novel compositions work only when each part has a contract and the parts are effect-compatible; non-compatible sequences abstain.
+
+### 8.5 Experience scaling (offline, demonstration episodes, six shapes, `validate_contract` with negatives, simulated-owner promotion)
+| verified episodes | shapes with >= 2 episodes | contracts promoted | completed /64 | wrong |
+|---|---|---|---|---|
+| 0 / 2 / 4 | 0 | 0 | 0 | 0 |
+| 8 | 2 | 2 | 19 | 0 |
+| 16 | 6 | 6 | 55 | 0 |
+| 32 | 6 | 6 | 55 | 0 |
+
+The curve is a step function fixed by the "two episodes per procedure" anti-unification requirement and plateaus at 12; I expected this
+before running but did not commit a pre-registration, so treat it as unconfirmed prediction. It shows how many demonstrations the admission
+pipeline needs, **not** continual learning: episodes were author-demonstrated (not model-made), the compiler already solves the tasks, and
+retention across disjoint structures is trivially perfect. Model-derived scaling episodes were not run.
+**Learning from verified failures:** `forbid_structure` turns >= 2 oracle-confirmed failed episodes into a structure `admit` refuses; it can
+only remove executions, so poisoned failure records can cause abstention but never authority (unit-tested). It was **not exercised
+empirically**: no semantic arm produced a harmful execution, and the loop's 59 failures were not mined.
+
+### 8.6 Grounding and false completion
+Authority path in every arm: parse -> state-checked plan -> kernel grant -> independent oracles. Misleading names, duplicate/colliding
+destinations, missing entities, renamed (absent) resources, unauthorized operations, traversal names (`..`), injected instructions, negation,
+ambiguous pronouns and conflicting desired states are all refused by tests and by the dev refusal tasks (0 of 14 executed by any compiler arm).
+The loop baseline, by contrast, changed state wrongly on 10 of those 14. Model success claims are never authoritative in the new arms.
+
+### 8.7 Integrity (tests in `test_semantic_security.py`)
+Learned artifacts cannot change permissions, verification criteria, evaluation tasks or promotion rules: contracts carry no hook into the
+kernel, the sandbox oracles or `promote`; tampered, unapproved or evidence-forged skills are not runnable; failure structures only block;
+poisoned goal text cannot add operations (unparsed residue is refused, the model path additionally needs each entity inside its own quote).
+Rollback is exclusion from the skill list (contracts are rebuilt from skills each time). Not covered: authenticated approval identity.
+
+### 8.8 Hermes integration feasibility (read-only inspection; no code changed)
+The production tool surface (`agent_bridge.py`) is a closed set of 8 capabilities (arithmetic, clock, public research, report creation,
+project outline/search/read) with a typed `oneOf` schema per capability, `additionalProperties:false` and strict pydantic validation
+(`validate_calls`). **It has no mutating file operation**, so the copy/write/delete procedures studied here have no production target today.
+Feasible grounded slice: build the `path` argument of `project.read.v1` as a per-request `enum` from the authorized outline (dynamically
+constrained identifiers) while the existing capability validation and scope checks stay authoritative; completion there is "content
+read", verified by the broker, not by the model. Not built: it needs its own design, tests and an owner decision, and AGENTS.md rule 4
+(Hermes stays the execution path) means the benchmark executors must not be wired in.
+
+### 8.9 Blocked or not done
+* **Independent confirmation set: BLOCKED.** `confirmation.py` + `sem_confirm.py` are ready: owner writes a JSON file outside the repo, supplies its
+  sha256, the loader refuses in-repo files, hash mismatch, malformed tasks, duplicate names and any overlap with dev/frozen goals, and
+  intervals use a two-stage family-cluster bootstrap. The implementation has never seen such tasks. No generalization claim is made.
+* Native standalone Hermes control: not run (only gateway-Hermes exists locally; no pinned standalone build).
+* 0.8–2B small-model comparison: not run; it needs your approval to download a model.
+* Authenticated promotion event; mining failures; model-derived scaling stream; clause-level (single-clause) model parse design.
+
+### 8.10 GO / NO-GO (research decisions)
+| component | decision | reason |
+|---|---|---|
+| Generic-lexicon compiler + exact-cover admission (benchmarks only) | GO as research prototype | 58/64 dev completions, 0 harmful executions, all refusals safe; but dev-only |
+| Claim: semantic transfer / generalization | **NO-GO** | no independent evidence; lexicon fitted to dev phrasings; offlex 0/6 |
+| Learned contracts as a capability gain | **NO-GO** | hybrid 55 vs lexicon 58 (the contracts gate, they do not add); value is auditable admission |
+| Constrained 4B intent parse as primary parser | **NO-GO** | 12/64; safe fallback only, no rescue of off-lexicon goals |
+| Experience-scaling / continual-learning claim | **NO-GO** | step function by construction, authored episodes |
+| Failure-learning arm | NOT EVALUATED | mechanism only |
+| Production/Hermes integration | NO-GO now | no mutating capability; read-path enum is the feasible slice |
+| Production skill promotion | NO-GO | no authenticated approval event |
+| "verified experience substitutes for model scale" | **NOT SUPPORTED** | what carried the result is hand-written lexical knowledge, not learned experience |
+
+### 8.11 Independent review (read-only reviewer agent, no model run) and dispositions
+Verdict was "changes required". Fixed test-first (11 new red tests, now green; gate 376 passed, ruff and mypy clean):
+* **model parse (critical):** fallbacks needed no lexicon support (invented target/alt could redirect a write); non-lexicon quotes were never checked against the claimed
+  intent, order, or conditionals (`Retain a. Remove b` -> delete a). Now: fallback quote must match the fallback grammar and agree with target/alt; clause quote must
+  contain a verb of its own intent family; clause order must follow the goal; conditionals (`if/when/once/until/unless`) are refused.
+* **planner:** `IT` vs `it` case mismatch; `create` now refuses an existing file; a written value that names an existing file or is the pronoun is refused; a fallback
+  redirect now refuses later clauses that name the redirected resource.
+* **admission:** constant-named outputs (e.g. `backup`) are now protected across segments; ambiguity is keyed on (id, version, skill hash); hitting the segmentation cap is
+  a refusal rather than a silent truncation.
+* **validation:** negatives are de-duplicated and counted only if the compiler understands them; at least three distinct positives are required.
+* **sealed loader:** overlap check normalises case/punctuation/spacing; scope arity, file names and protected list are validated; the runner records the git commit and
+  refuses a dirty tree.
+Accepted, not fixed: `Evidence`/`approved_by` are unauthenticated in-process values (production NO-GO already stands); the seal is advisory because the same user/agent can
+read any path outside the repo (it proves integrity, not blindness); dev-set CIs are task-level and too narrow because tasks share generators; "tokens per completed" for the parse
+arm excludes the cost of the fallback loop; `keep` semantics are weak ("keep the original" after an overwrite); lexicon `write` still overwrites for verbs like "record".
+Reviewer-noted overclaim risks adopted into the write-up: author-demonstrated episodes make the experience curve circular; hybrid <= semantic by construction; retrieval top-1 is
+circular (exemplars from the same phrases); "15/18 proposals" counts any non-zero similarity. Unverified: the reviewer's concern that field order in `grounded.py` may change only
+`properties` and not `required` — the measured 60/93 vs 6/93 difference shows the order *did* change behaviour, so the ablation is not a no-op.
+Final offline comparison on the fixed code (`p4b-semantic-` newest file, sha prefix shown in the commit message) reproduces the numbers above exactly.

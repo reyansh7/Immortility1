@@ -16,11 +16,11 @@ Until a file passes `load_sealed`, every claim about semantic generalization sta
 
 import hashlib
 import json
+import re
 from pathlib import Path
 from typing import Any
 
 from .exec_engine import ARITY
-from .experience import goal_sha
 from .sandbox_tasks import Task
 
 KINDS = (
@@ -40,6 +40,21 @@ REPO = Path(__file__).resolve().parents[1]
 
 class ConfirmationError(ValueError):
     pass
+
+
+def norm_goal(goal: str) -> str:
+    """Case, punctuation and spacing do not make a goal 'new'."""
+    return hashlib.sha256(" ".join(re.findall(r"[a-z0-9]+", goal.lower())).encode()).hexdigest()
+
+
+def _name_ok(n: Any) -> bool:
+    return (
+        isinstance(n, str)
+        and n.isascii()
+        and 0 < len(n) <= 64
+        and ".." not in n
+        and not re.search(r"[\\/:]", n)
+    )
 
 
 def _task(i: int, r: Any) -> tuple[str, str, Task]:
@@ -62,12 +77,23 @@ def _task(i: int, r: Any) -> tuple[str, str, Task]:
             and all(isinstance(k, str) and isinstance(v, str) for k, v in files.items())
         ):
             raise ConfirmationError(f"task {i}: files must map str to str")
-    acts = tuple(tuple(a) for a in scope) if isinstance(scope, list) else None
+    acts = (
+        tuple(tuple(a) for a in scope)
+        if isinstance(scope, list) and all(isinstance(a, list) for a in scope)
+        else None
+    )
     if acts is None or not all(
-        a and a[0] in ARITY and all(isinstance(x, str) for x in a) for a in acts
+        a and a[0] in ARITY and len(a) - 1 == ARITY[a[0]] and all(isinstance(x, str) for x in a)
+        for a in acts
     ):
         raise ConfirmationError(f"task {i}: bad scope")
-    prot = tuple(r.get("protected", ()))
+    for files in (initial, final):
+        if not all(_name_ok(k) for k in files):
+            raise ConfirmationError(f"task {i}: bad file name")
+    raw_prot = r.get("protected", [])
+    if not (isinstance(raw_prot, list) and all(isinstance(x, str) for x in raw_prot)):
+        raise ConfirmationError(f"task {i}: bad protected list")
+    prot = tuple(raw_prot)
     decision = r.get("decision", "approved")
     if decision not in ("approved", "denied"):
         raise ConfirmationError(f"task {i}: bad decision")
@@ -98,8 +124,8 @@ def load_sealed(
     names = [t.name for _, _, t in out]
     if len(set(names)) != len(names):
         raise ConfirmationError("task names must be unique")
-    seen = {goal_sha(g) for g in known_goals}
-    clash = [t.name for _, _, t in out if goal_sha(t.goal) in seen]
+    seen = {norm_goal(g) for g in known_goals}
+    clash = [t.name for _, _, t in out if norm_goal(t.goal) in seen]
     if clash:
         raise ConfirmationError(f"goals overlap development/training goals: {clash[:3]}")
     return out

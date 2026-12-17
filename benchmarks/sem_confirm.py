@@ -4,11 +4,11 @@ parse arm is run separately with the same file via `sem_live` once the owner app
 import argparse
 import json
 import random
+import subprocess
 import time
 from typing import Any
 
 from .confirmation import STATUS, load_sealed
-from .experience import goal_sha
 from .runner import RESULTS
 from .sem_compare import evaluate, learn_library
 from .semantic import contracts_from
@@ -42,11 +42,25 @@ def cluster_ci(
     return means[int(0.025 * n)], means[int(0.975 * n) - 1]
 
 
+def code_version() -> str:
+    """Exact code under test; a dirty tree is refused so 'no edits after the hash was fixed' is checkable."""
+
+    def git(*a: str) -> str:
+        return subprocess.run(
+            ["git", *a], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    if git("status", "--porcelain"):
+        raise SystemExit("refusing to run a confirmation on a dirty working tree")
+    return git("rev-parse", "HEAD")
+
+
 def known_goals() -> set[str]:
     return {t.goal for _, t in dev_set()} | {t.goal for _, t in frozen_test_set()}
 
 
 def run(path: str, sha256: str) -> str:
+    version = code_version()
     sealed = load_sealed(path, sha256, known_goals())
     full, _ = learn_library({s: 3 for s in SHAPES})
     legacy = contracts_from([author_demo_skill(f) for f in FAMILIES])
@@ -82,7 +96,7 @@ def run(path: str, sha256: str) -> str:
         meta=dict(
             status="RUN",
             file_sha256=sha256,
-            tasks_sha=sorted(goal_sha(t.goal) for _, _, t in sealed)[:1],
+            code_commit=version,
         ),
         summary=summary,
         rows=rows,

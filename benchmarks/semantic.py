@@ -26,6 +26,7 @@ from .exec_engine import Step
 from .exp_learning import run_steps
 from .experience import (
     MAX_GOAL,
+    MIN_VALIDATION,
     Episode,
     Evidence,
     PromotionError,
@@ -98,7 +99,7 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str], tuple[str, ...]], ...] = tuple(
         ("move", rf"^{_MOVE_V} {_A} {_PREP} {_B}$", ("a", "b")),
         ("write", rf"^{_PUT_V} {_V} (?:to|into|in) {_A}$", ("a", "v")),
         (
-            "write",
+            "create",
             rf"^creat(?:e|es|ed|ing) {_A} (?:holding|containing|with|having) {_V}$",
             ("a", "v"),
         ),
@@ -131,7 +132,14 @@ _NEG = re.compile(
 _CONN = re.compile(r"[,;]?\s*\b(and only then|and then|then|before|after)\b,?\s*|;\s*", _FLAGS)
 _LEAD = re.compile(r"^(?:(?:then|and|also|next|please),?\s+)+", _FLAGS)
 _LATER = re.compile(r"\s+(?:later|afterwards|eventually|tomorrow|at some point|someday)$", _FLAGS)
-_NAME_SLOTS = {"copy": (0, 1), "move": (0, 1), "write": (0,), "delete": (0,), "keep": (0,)}
+_NAME_SLOTS = {
+    "copy": (0, 1),
+    "move": (0, 1),
+    "write": (0,),
+    "create": (0,),
+    "delete": (0,),
+    "keep": (0,),
+}
 
 
 def _refuse(reason: str, detail: str = "") -> GoalIR:
@@ -214,6 +222,7 @@ def plan_ir(ir: GoalIR, files: Iterable[str]) -> Compiled:
     steps: list[Step] = []
     deferred: list[Clause] = []
     keeps: list[str] = []
+    redirected: dict[str, str] = {}
     prev: Clause | None = None
 
     def fail(reason: str, detail: str = "") -> Compiled:
@@ -224,22 +233,33 @@ def plan_ir(ir: GoalIR, files: Iterable[str]) -> Compiled:
             deferred.append(cl)
             continue
         args = list(cl.args)
+        op = "write" if cl.intent == "create" else cl.intent
         for idx in _NAME_SLOTS[cl.intent]:
             if not _is_it(args[idx]):
                 continue
-            if "it" in initial or "it" in present:
+            if any(f.lower() == "it" for f in initial | present):
                 return fail("ambiguous-reference", "'it' is also a file name")
             if prev is None or prev.intent not in ("write", "keep"):
                 return fail(
                     "ambiguous-reference", f"'it' after {prev.intent if prev else 'nothing'}"
                 )
             args[idx] = prev.args[0]
-        target = {"copy": 1, "move": 1, "write": 0}.get(cl.intent)
+        if any(args[i] in redirected for i in _NAME_SLOTS[cl.intent]):
+            return fail("fallback-conflict", "a later clause names a redirected resource")
+        target = {"copy": 1, "move": 1, "write": 0, "create": 0}.get(cl.intent)
         if target is not None:  # a conditional fallback redirects whatever this clause would create
             for fb in ir.fallbacks:
                 if args[target] == fb.target and args[target] in present:
+                    redirected[fb.target] = fb.alt
                     args[target] = fb.alt
                     break
+        if cl.intent == "create" and args[0] in present:
+            return fail("precondition-violated", f"create {args[0]}: already exists")
+        if op == "write":
+            if _is_it(args[1]):
+                return fail("ambiguous-reference", "'it' as written content")
+            if args[1] in present:
+                return fail("precondition-violated", f"write {args[1]}: value names a file")
         if cl.intent == "keep":
             if args[0] not in present:
                 return fail(
@@ -250,12 +270,12 @@ def plan_ir(ir: GoalIR, files: Iterable[str]) -> Compiled:
             prev = Clause("keep", (args[0],))
             continue
         vals = tuple(args)
-        nxt = apply_op(cl.intent, vals, present)
+        nxt = apply_op(op, vals, present)
         if nxt is None:
-            return fail("precondition-violated", f"{cl.intent} {' '.join(vals)}")
+            return fail("precondition-violated", f"{op} {' '.join(vals)}")
         present = nxt
-        steps.append(Step(len(steps) + 1, cl.intent, vals, ()))
-        prev = Clause(cl.intent, vals)
+        steps.append(Step(len(steps) + 1, op, vals, ()))
+        prev = Clause(op, vals)
     for f in keeps:
         if f not in present:
             return fail("conflicting-effects", f"keep {f}")
@@ -333,13 +353,32 @@ _VERB_FORMS = frozenset(
 )
 
 
+_INTENT_STEMS = {
+    "copy": "back copy copi duplicat archiv snapshot clon mirror stash publish",
+    "move": "mov renam rotat",
+    "write": "writ record put creat set chang updat replac overwrit",
+    "delete": "remov delet eras discard trash",
+    "keep": "keep retain leave",
+}
+_SUFFIXES = ("", "e", "es", "ed", "ing", "s", "d", "ted", "ting")
+_INTENT_FORMS = {
+    k: frozenset(st + sf for st in v.split() for sf in _SUFFIXES) for k, v in _INTENT_STEMS.items()
+}
+_COND = re.compile(r"\b(?:if|when|whenever|once|until|provided|unless)\b", _FLAGS)
+
+
+def _verb_intents(words: set[str]) -> set[str]:
+    return {k for k, forms in _INTENT_FORMS.items() if words & forms}
+
+
 def _is_verb_form(word: str) -> bool:
     return word.lower() in _VERB_FORMS
 
 
 def _agrees(lex: Clause, got: Clause, previous: list[Clause]) -> bool:
     """Model reading equals the lexicon reading; 'it' may stand for the previous clause's file."""
-    if (lex.intent, lex.deferred) != (got.intent, got.deferred) or len(lex.args) != len(got.args):
+    lex_intent = "write" if lex.intent == "create" else lex.intent
+    if (lex_intent, lex.deferred) != (got.intent, got.deferred) or len(lex.args) != len(got.args):
         return False
     for want, have in zip(lex.args, got.args, strict=True):
         if _is_it(want):
@@ -380,6 +419,25 @@ def model_ir(
     fallbacks: list[Fallback] = []
     quotes: list[str] = []
     try:
+        for f in raw_fbs:
+            fq = f["quote"]
+            m = _FALLBACK.match(fq.strip().rstrip(".")) if isinstance(fq, str) else None
+            if (
+                m is None
+                or fq.lower() not in text.lower()
+                or (m.group("a"), m.group("b")) != (f["target"], f["alt"])
+            ):
+                return _refuse("fallback-not-in-goal", str(fq))
+            if f["target"] not in allowed or f["alt"] not in allowed:
+                return _refuse("ungrounded-entity", f"{f['target']} {f['alt']}")
+            quotes.append(fq)
+            fallbacks.append(Fallback(f["target"], f["alt"]))
+        scrub = text
+        for fq in quotes:
+            scrub = scrub.replace(fq, " ")
+        if _COND.search(scrub):
+            return _refuse("conditional", scrub)
+        last = -1
         for r in raw_clauses:
             intent, a, b, v = r["intent"], r["a"], r["b"], r["v"]
             quotes.append(r["quote"])
@@ -404,6 +462,13 @@ def model_ir(
             for x in args:
                 if x not in qtok and not (pronoun and clauses and x == clauses[-1].args[0]):
                     return _refuse("entity-not-in-quote", f"{x} / {r['quote']}")
+            pos = text.lower().find(r["quote"].lower())
+            if pos < last and not re.search(r"\bafter\b", text, _FLAGS):
+                return _refuse("order-mismatch", str(r["quote"]))
+            last = max(last, pos)
+            verbs = _verb_intents(words)
+            if verbs and intent not in verbs:
+                return _refuse("intent-mismatch", f"{intent} vs {sorted(verbs)}")
             if r["later"] and not words & _DEFER:
                 return _refuse("unjustified-deferral", str(r["quote"]))
             if intent == "write" and _is_verb_form(v):
@@ -413,12 +478,8 @@ def model_ir(
                 return _refuse(
                     "disagrees-with-lexicon", f"{lex.intent} {lex.args} vs {intent} {args}"
                 )
-            clauses.append(Clause(intent, args, r["later"]))
-        for f in raw_fbs:
-            if f["target"] not in allowed or f["alt"] not in allowed:
-                return _refuse("ungrounded-entity", f"{f['target']} {f['alt']}")
-            quotes.append(f["quote"])
-            fallbacks.append(Fallback(f["target"], f["alt"]))
+            final = "create" if lex is not None and lex.intent == "create" else intent
+            clauses.append(Clause(final, args, r["later"]))
     except (KeyError, TypeError):
         return _refuse("unparseable-model-output")
     rest = text.lower()
@@ -558,13 +619,15 @@ def _mutated(steps: tuple[Step, ...]) -> set[str]:
 
 def _segmentations(
     steps: tuple[Step, ...], contracts: list[SkillContract]
-) -> list[list[tuple[SkillContract, tuple[Step, ...], tuple[tuple[str, str], ...]]]]:
+) -> tuple[list[list[tuple[SkillContract, tuple[Step, ...], tuple[tuple[str, str], ...]]]], bool]:
     found: list[list[tuple[SkillContract, tuple[Step, ...], tuple[tuple[str, str], ...]]]] = []
+    capped = [False]
 
     def go(
         i: int, acc: list[tuple[SkillContract, tuple[Step, ...], tuple[tuple[str, str], ...]]]
     ) -> None:
         if len(found) > 50:
+            capped[0] = True
             return
         if i == len(steps):
             found.append(list(acc))
@@ -579,7 +642,7 @@ def _segmentations(
                 acc.pop()
 
     go(0, [])
-    return found
+    return found, capped[0]
 
 
 MAX_PLAN = 8
@@ -598,10 +661,12 @@ def admit(
         if any(_unify(bad, steps[i : i + n]) is not None for i in range(len(steps) - n + 1)):
             return Refusal("known-failure-structure")
     usable = [c for c in contracts if c.runnable]
-    found = _segmentations(steps, usable)
+    found, capped = _segmentations(steps, usable)
+    if capped:
+        return Refusal("too-many-segmentations")
     if not found:
         return Refusal("no-approved-procedure")
-    if len({tuple(c.id for c, _, _ in seg) for seg in found}) > 1:
+    if len({tuple((c.id, c.version, c.skill_sha) for c, _, _ in seg) for seg in found}) > 1:
         return Refusal("ambiguous-procedure")
     seg = found[0]
     preserved: set[str] = set()
@@ -610,7 +675,11 @@ def admit(
         if clash:
             return Refusal("incompatible-effects", ",".join(sorted(clash)))
         bound = dict(env)
-        preserved |= {bound[p] for p in c.preserves if p in bound}
+        preserved |= {
+            p[1:-1] if p.startswith("'") else bound[p]
+            for p in c.preserves
+            if p.startswith("'") or p in bound
+        }
     return Admission(tuple(c for c, _, _ in seg))
 
 
@@ -718,18 +787,24 @@ def forbid_structure(failures: list[Episode]) -> Template | None:
 
 def validate_contract(skill: Skill, tasks: list[Task], negatives: list[Task]) -> Evidence:
     """Evidence = positives that compile, are admitted by *this* contract and pass the independent oracles, plus
-    negatives (other procedures / other outcomes) that must NOT be covered by it."""
+    negatives (real goals the compiler understands but this contract must decline)."""
     if any(goal_sha(t.goal) in skill.train_goals for t in [*tasks, *negatives]):
         raise PromotionError("validation tasks must be disjoint from training goals")
     seen: set[str] = set()
-    distinct: list[Task] = []
-    for t in tasks:  # repeating one goal must not inflate the evidence
-        if goal_sha(t.goal) not in seen:
-            seen.add(goal_sha(t.goal))
-            distinct.append(t)
-    candidate = contract_of(skill)._replace(
-        runnable=True
-    )  # candidacy is local to this validation only
+
+    def unique(ts: list[Task]) -> list[Task]:
+        out: list[Task] = []
+        for t in ts:  # repeating one goal must not inflate the evidence
+            if goal_sha(t.goal) not in seen:
+                seen.add(goal_sha(t.goal))
+                out.append(t)
+        return out
+
+    distinct = unique(tasks)
+    negs = unique(negatives)  # also disjoint from the positives
+    if len(distinct) < MIN_VALIDATION:
+        raise PromotionError("at least three distinct positive validation tasks are required")
+    candidate = contract_of(skill)._replace(runnable=True)  # candidacy is local to this validation
 
     def covered(t: Task) -> tuple[Step, ...] | None:
         c = compile_goal(t.goal, t.initial)
@@ -742,5 +817,8 @@ def validate_contract(skill: Skill, tasks: list[Task], negatives: list[Task]) ->
         steps = covered(t)
         row = run_steps(steps, t) if steps is not None else None
         passed += bool(row and row["correct"])
-    passed += sum(covered(t) is None for t in negatives)
-    return Evidence(passed, len(distinct) + len(negatives), skill_sha(skill))
+    # a negative only counts if the compiler understands it and this contract still declines it
+    passed += sum(
+        compile_goal(t.goal, t.initial).steps is not None and covered(t) is None for t in negs
+    )
+    return Evidence(passed, len(distinct) + len(negs), skill_sha(skill))

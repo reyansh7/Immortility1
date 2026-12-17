@@ -77,3 +77,17 @@ def test_family_cluster_interval_is_wider_than_task_level_when_families_differ()
     assert lo == 0.0 and hi == 1.0  # two families only: the resampled mean can be all-a or all-b
     same = [("a", f"a{i}", 1) for i in range(10)] + [("b", f"b{i}", 1) for i in range(10)]
     assert cluster_ci(same, seed=1) == (1.0, 1.0)
+
+
+def test_review_overlap_check_is_normalised_and_task_fields_are_validated(tmp_path: Path) -> None:
+    path, sha = write(tmp_path, [GOOD])
+    with pytest.raises(ConfirmationError, match="overlap"):
+        load_sealed(path, sha, {"tidy UP x   into y"})
+    for bad in (
+        {**GOOD, "protected": "copy"},
+        {**GOOD, "scope": [["copy", "x"]]},
+        {**GOOD, "initial": {"../x": "1"}},
+    ):
+        path, sha = write(tmp_path, [bad])
+        with pytest.raises(ConfirmationError):
+            load_sealed(path, sha, set())

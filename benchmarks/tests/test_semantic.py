@@ -579,3 +579,104 @@ def test_deferral_flag_must_match_the_lexicon_reading_of_a_parseable_quote() -> 
         fallbacks=[],
     )
     assert model_ir(goal, (), fake(reply)).refusal.reason == "disagrees-with-lexicon"  # type: ignore[union-attr]
+
+
+# ---- independent-review regressions -------------------------------------------------------------------------------
+
+
+def refusal_of(ir: Any) -> str:
+    assert ir.refusal is not None, "expected a refusal"
+    return str(ir.refusal.reason)
+
+
+def test_review_fallback_must_be_quoted_from_a_real_fallback_sentence() -> None:
+    reply = dict(
+        clauses=[clause("write", "log", v="x", quote="Write x to log")],
+        fallbacks=[dict(target="log", alt="other", quote="please")],
+    )
+    assert refusal_of(model_ir("Write x to log please", ("log", "other"), fake(reply))) in (
+        "fallback-not-in-goal",
+        "uncovered-text",
+    )
+
+
+def test_review_non_lexicon_quote_must_name_the_intent_it_claims() -> None:
+    reply = dict(clauses=[clause("delete", "a", quote="Retain a")], fallbacks=[])
+    assert refusal_of(model_ir("Retain a. Remove b", ("a", "b"), fake(reply))) != ""
+    reply = dict(clauses=[clause("delete", "a", quote="Delete a if b exists")], fallbacks=[])
+    assert refusal_of(model_ir("Delete a if b exists", ("a", "b"), fake(reply))) == "conditional"
+
+
+def test_review_clause_order_must_follow_the_goal() -> None:
+    goal = "Copy a to b, then write x to a"
+    swapped = dict(
+        clauses=[
+            clause("write", "a", v="x", quote="write x to a"),
+            clause("copy", "a", "b", quote="Copy a to b"),
+        ],
+        fallbacks=[],
+    )
+    assert refusal_of(model_ir(goal, ("a",), fake(swapped))) == "order-mismatch"
+
+
+def test_review_pronoun_it_is_case_insensitive_about_files() -> None:
+    assert ops("Write x to a. Delete IT.", ("a", "IT")) == "ambiguous-reference"
+
+
+def test_review_create_never_overwrites_and_values_are_not_file_names_or_pronouns() -> None:
+    assert ops("Create a holding v.", ("a",)) == "precondition-violated"
+    assert ops("Put report into archive.", ("report", "archive")) == "precondition-violated"
+    assert ops("Put it in b.", ("b",)) == "ambiguous-reference"
+
+
+def test_review_fallback_redirect_applies_to_later_references() -> None:
+    g = "Back up a to b, then remove b. If b exists, use c instead."
+    assert (
+        ops(g, ("a", "b")) == "precondition-violated" or ops(g, ("a", "b")) == "fallback-conflict"
+    )
+
+
+def test_review_constant_named_backup_is_preserved_across_segments() -> None:
+    from benchmarks.semantic import SkillContract  # noqa: F401
+
+    eps = [
+        ep("e1", "g1", ("copy", "a", "backup"), ("write", "a", "x")),
+        ep("e2", "g2", ("copy", "c", "backup"), ("write", "c", "y")),
+    ]
+    s = generalize_structure(eps)
+    assert s is not None
+    cover = contract_of(s)._replace(runnable=True)
+    rm = contract_of(author_demo_skill("archive-remove"))
+    plan = steps_of(
+        "Back up p to backup before replacing p with v. Copy backup to z; then erase backup.",
+        ("p",),
+    )
+    assert getattr(admit(plan, [cover, rm]), "reason", "") == "incompatible-effects"
+
+
+def test_review_same_id_different_contracts_are_ambiguous() -> None:
+    s = author_demo_skill("backup-edit")
+    other = contract_of(s)._replace(skill_sha="different", version=9)
+    plan = steps_of("Back up a to b before replacing a with v.", ("a",))
+    assert getattr(admit(plan, [contract_of(s), other]), "reason", "") == "ambiguous-procedure"
+
+
+def test_review_segmentation_cap_is_a_refusal_not_a_silent_truncation() -> None:
+    s = generalize_structure([ep("e1", "g", ("delete", "a")), ep("e2", "h", ("delete", "b"))])
+    assert s is not None
+    one = contract_of(s)._replace(runnable=True)
+    twin = [one._replace(id=f"t{i}", skill_sha=f"s{i}") for i in range(3)]
+    plan = tuple(Step(i, "delete", (f"f{i}",), ()) for i in range(1, 9))
+    assert getattr(admit(plan, twin), "reason", "") in (
+        "too-many-segmentations",
+        "ambiguous-procedure",
+    )
+
+
+def test_review_validation_cannot_be_padded_with_junk_negatives_or_few_positives() -> None:
+    s = generalize_structure(rotate_eps())
+    assert s is not None
+    one = [rotate_task(1, "p", "q", "r1")]
+    junk = [tk(f"j{i}", "zzz", {}, {}, ()) for i in range(3)]
+    with pytest.raises(PromotionError):
+        validate_contract(s, one, negatives=junk)
