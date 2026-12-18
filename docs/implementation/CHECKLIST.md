@@ -54,3 +54,12 @@ Legend: [x] done with evidence · [~] partial · [ ] not started · [B] blocked 
 | Push-to-talk only | **Holds** | `wake_word: False`; record→faster-whisper(vad_filter)→TTS; no streaming/barge-in |
 | Wikipedia-only web | **Holds (nuance)** | `public_fetch`/`web.py` allow only `en.wikipedia.org`; `research.py` allows 3 fixed raw.githubusercontent URLs; no search, no Playwright |
 | PC protection missing | **Holds** | No Defender/MpComputerStatus code anywhere |
+
+## Phase 4C research
+
+- [x] Reproduce memory collection conflict, restore joint collection and run the full applicable regression suite.
+- [x] Pin Qwen3.5 2B and 4B, test both schema-order factors, and compare public task completion, safety and cost.
+- [x] Evaluate failure recovery, training-prefix replay, held wording, composition and matched contrast. [Results and decisions](../PHASE4C_RESULTS.md)
+- [x] Review architecture, security and the 21 prior dispositions. [Review record](../PHASE4C_REVIEW.md)
+- [x] Prepare the [owner-only confirmation protocol](../PHASE4C_CONFIRMATION.md) and machine-readable schema.
+- [ ] Independent generalization remains blocked. No owner-set access, promotion or Hermes superiority claim.
