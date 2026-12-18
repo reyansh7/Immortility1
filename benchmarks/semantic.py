@@ -490,7 +490,7 @@ def model_ir(
                 or re.search(r"[.;]\s+|\b(?:then|and|after|before)\b", r["quote"], _FLAGS)
             ):
                 return _refuse("intent-mismatch", str(r["quote"]))
-            if lex is None and not verbs and intent in ("delete", "move"):
+            if lex is None and (not verbs or any(w.startswith("creat") for w in words)):
                 return _refuse("intent-mismatch", str(r["quote"]))
             if lex is None and not r["later"] and words & _DEFER:
                 return _refuse("unjustified-deferral", str(r["quote"]))

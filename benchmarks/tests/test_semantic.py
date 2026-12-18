@@ -370,14 +370,14 @@ def clause(
     return dict(intent=intent, a=a, b=b, v=v, later=later, quote=quote)
 
 
-GOAL = "Preserve the current cfg in old first; after that cfg should say v9."
+GOAL = "Copy the current cfg into old first; after that cfg should be updated to v9."
 
 
 def good_reply() -> dict[str, Any]:
     return dict(
         clauses=[
-            clause("copy", "cfg", "old", quote="Preserve the current cfg in old"),
-            clause("write", "cfg", v="v9", quote="cfg should say v9"),
+            clause("copy", "cfg", "old", quote="Copy the current cfg into old"),
+            clause("write", "cfg", v="v9", quote="cfg should be updated to v9"),
         ],
         fallbacks=[],
     )
@@ -715,3 +715,10 @@ def test_review_needs_a_negative_and_normalized_positives() -> None:
 
     with pytest.raises(PromotionError):
         validate_contract(s, good[:2] + [replace(good[0], goal=good[0].goal + "!")], good[2:])
+
+
+def test_noncanonical_create_cannot_become_an_overwrite() -> None:
+    for goal in ("Create a with x please", "Glance a x"):
+        reply = dict(clauses=[clause("write", "a", v="x", quote=goal)], fallbacks=[])
+        c = plan_ir(model_ir(goal, ("a",), fake(reply)), ("a",))
+        assert c.steps is None
