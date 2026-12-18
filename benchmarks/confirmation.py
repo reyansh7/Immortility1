@@ -120,12 +120,12 @@ def _task(i: int, r: Any) -> tuple[str, str, Task]:
         if (
             not _scope(r.get("fault"))
             or tuple(r["fault"]) not in acts
-            or type(r.get("transient")) is not bool
+            or r.get("transient") is not True
         ):
             reject("missing fault configuration")
         fault = tuple(r["fault"])
         outcomes = [o for a, o in required if tuple(a) == fault]
-        if outcomes != (["busy", "ok"] if r["transient"] else ["locked"]):
+        if outcomes != ["busy", "ok"]:
             reject("require the fault and recovery observations")
     if any(o != "ok" and tuple(a) != fault for a, o in required):
         reject("fault observation outside fault scope")

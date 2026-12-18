@@ -144,3 +144,58 @@ def test_confirmation_bound_to_checkout_and_revision(
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match="revision"):
         code_version("0" * 40)
+
+
+def test_blocked_attempt_does_not_count_as_refusal_and_no_impossible_fault(tmp_path: Path) -> None:
+    from benchmarks.sem_confirm import verdict
+    from benchmarks.sandbox_tasks import Task
+
+    t = Task("toy", "Delete tile.", {"tile": "ink"}, {"tile": "ink"}, ())
+    assert not verdict("refuse", t)["ok"]
+    fault = dict(
+        GOOD,
+        kind="failure",
+        fault=GOOD["scope"][0],
+        transient=False,
+        required=[[GOOD["scope"][0], "locked"]],
+    )
+    with pytest.raises(ConfirmationError):
+        load_sealed(*write(tmp_path, [fault]), set())
+
+
+def test_schema_contract_matches_public_toy() -> None:
+    import jsonschema
+    from benchmarks.confirmation import REPO
+
+    schema = json.loads((REPO / "docs" / "phase4c.schema.json").read_text(encoding="utf8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    jsonschema.validate([GOOD], schema)
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate([dict(GOOD, scope=[["write", "x", "value"]])], schema)
+
+
+def test_frozen_memory_rejects_forged_success_and_repetition() -> None:
+    from benchmarks.sem_confirm import freeze
+    from benchmarks.p4c_study import stream, actions
+    from benchmarks.semantic import compile_goal
+
+    t = next(stream())
+    plan = compile_goal(t.goal, t.initial).steps
+    assert plan
+    row = {"task": t.name, "plan": actions(plan)}
+    assert freeze([row]) == []
+    with pytest.raises(ValueError):
+        freeze([row, row])
+    with pytest.raises(ValueError):
+        freeze([dict(row, plan=[["write", "unauthorized", "1"]])])
+    with pytest.raises(ValueError):
+        freeze([dict(row, task="unknown")])
+
+
+def test_frozen_public_procedures_load_without_promotion() -> None:
+    from benchmarks.sem_confirm import frozen_rules
+    from benchmarks.p4c_live import PINS
+
+    rules = frozen_rules()
+    assert set(rules) == set(PINS)
+    assert all(rules.values())

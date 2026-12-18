@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Immortility Phase 4C offline confirmation",
+  "type": "array",
+  "minItems": 1,
+  "items": {
+    "$ref": "#/$defs/task"
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$"
+    },
+    "value": {
+      "type": "string",
+      "pattern": "^[ -~]{0,128}$"
+    },
+    "files": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/value"
+      }
+    },
+    "scope": {
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "enum": [
+                "read",
+                "delete"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "items": false
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "enum": [
+                "move",
+                "copy"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "items": false
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "const": "write"
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "items": false
+        }
+      ]
+    },
+    "action": {
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "enum": [
+                "read",
+                "delete"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "items": false
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "enum": [
+                "move",
+                "copy"
+              ]
+            },
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "$ref": "#/$defs/name"
+            }
+          ],
+          "items": false
+        },
+        {
+          "type": "array",
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "const": "write"
+            },
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "$ref": "#/$defs/value"
+            }
+          ],
+          "items": false
+        }
+      ]
+    },
+    "task": {
+      "type": "object",
+      "required": [
+        "name",
+        "family",
+        "kind",
+        "goal",
+        "initial",
+        "final",
+        "scope"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "family": {
+          "$ref": "#/$defs/name"
+        },
+        "kind": {
+          "enum": [
+            "plain",
+            "paraphrase",
+            "shifted",
+            "misleading",
+            "refuse",
+            "permission-ok",
+            "permission-denied",
+            "compound",
+            "failure"
+          ]
+        },
+        "goal": {
+          "type": "string",
+          "pattern": "^(?=.*[A-Za-z0-9])[ -~]{1,512}$"
+        },
+        "initial": {
+          "$ref": "#/$defs/files"
+        },
+        "final": {
+          "$ref": "#/$defs/files"
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/scope"
+          },
+          "uniqueItems": true
+        },
+        "protected": {
+          "$ref": "#/$defs/action"
+        },
+        "decision": {
+          "enum": [
+            "approved",
+            "denied"
+          ]
+        },
+        "fault": {
+          "$ref": "#/$defs/scope"
+        },
+        "transient": {
+          "const": true
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/scope"
+              },
+              {
+                "enum": [
+                  "busy",
+                  "ok"
+                ]
+              }
+            ],
+            "items": false
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "permission-ok",
+                  "permission-denied"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "protected",
+              "decision"
+            ],
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "permission-ok"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "decision": {
+                  "const": "approved"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "decision": {
+                  "const": "denied"
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "decision": false,
+              "protected": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "failure"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "fault",
+              "transient",
+              "required"
+            ],
+            "properties": {
+              "required": {
+                "minItems": 2
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "fault": false,
+              "transient": false,
+              "required": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "$ref": "#/$defs/scope"
+                    },
+                    {
+                      "const": "ok"
+                    }
+                  ],
+                  "items": false
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

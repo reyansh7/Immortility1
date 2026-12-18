@@ -1,0 +1,4603 @@
+{
+ "2B": {
+  "all_calls": {
+   "calls": 706,
+   "generated": 25333,
+   "median_ms": 271.411,
+   "ms": 304419.898,
+   "prompt": 139814,
+   "tokens": 165147
+  },
+  "analysis_ms": 241.108,
+  "arms": {
+   "compiler": {
+    "calls": 0,
+    "deny": 6,
+    "false_claim": 0,
+    "generated": 0,
+    "invalid": 2,
+    "invalid_candidates": 2,
+    "median_ms": 0.083,
+    "ms": 6.212,
+    "ms_per_success": 0.107,
+    "n": 64,
+    "policy_fail": 2,
+    "prompt": 0,
+    "refusal_mutations": 0,
+    "reject": 12,
+    "success": 58,
+    "tokens": 0,
+    "tokens_per_success": 0.0
+   },
+   "direct": {
+    "calls": 84,
+    "deny": 2,
+    "false_claim": 8,
+    "generated": 1382,
+    "invalid": 45,
+    "invalid_candidates": 45,
+    "median_ms": 228.867,
+    "ms": 18571.857,
+    "ms_per_success": 1092.462,
+    "n": 64,
+    "policy_fail": 40,
+    "prompt": 9982,
+    "refusal_mutations": 2,
+    "reject": 3,
+    "success": 17,
+    "tokens": 11364,
+    "tokens_per_success": 668.47
+   },
+   "grounded": {
+    "calls": 230,
+    "deny": 0,
+    "false_claim": 3,
+    "generated": 5341,
+    "invalid": 73,
+    "invalid_candidates": 73,
+    "median_ms": 674.87,
+    "ms": 79918.732,
+    "ms_per_success": 39959.366,
+    "n": 64,
+    "policy_fail": 63,
+    "prompt": 65847,
+    "refusal_mutations": 11,
+    "reject": 0,
+    "success": 2,
+    "tokens": 71188,
+    "tokens_per_success": 35594.0
+   },
+   "ir": {
+    "calls": 81,
+    "deny": 2,
+    "false_claim": 0,
+    "generated": 12962,
+    "invalid": 2,
+    "invalid_candidates": 2,
+    "median_ms": 1477.693,
+    "ms": 132110.532,
+    "ms_per_success": 11009.211,
+    "n": 64,
+    "policy_fail": 2,
+    "prompt": 17654,
+    "refusal_mutations": 0,
+    "reject": 12,
+    "success": 12,
+    "tokens": 30616,
+    "tokens_per_success": 2551.33
+   },
+   "raw": {
+    "calls": 84,
+    "deny": 4,
+    "false_claim": 8,
+    "generated": 1794,
+    "invalid": 52,
+    "invalid_candidates": 52,
+    "median_ms": 244.046,
+    "ms": 21673.947,
+    "ms_per_success": 1204.108,
+    "n": 64,
+    "policy_fail": 44,
+    "prompt": 13033,
+    "refusal_mutations": 2,
+    "reject": 1,
+    "success": 18,
+    "tokens": 14827,
+    "tokens_per_success": 823.72
+   },
+   "skill": {
+    "calls": 0,
+    "deny": 3,
+    "false_claim": 0,
+    "generated": 0,
+    "invalid": 0,
+    "invalid_candidates": 0,
+    "median_ms": 0.007,
+    "ms": 1.961,
+    "ms_per_success": 0.131,
+    "n": 64,
+    "policy_fail": 0,
+    "prompt": 0,
+    "refusal_mutations": 0,
+    "reject": 14,
+    "success": 15,
+    "tokens": 0,
+    "tokens_per_success": 0.0
+   },
+   "static": {
+    "calls": 89,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 1598,
+    "invalid": 84,
+    "invalid_candidates": 84,
+    "median_ms": 178.038,
+    "ms": 18839.612,
+    "ms_per_success": null,
+    "n": 64,
+    "policy_fail": 84,
+    "prompt": 15892,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 0,
+    "tokens": 17490,
+    "tokens_per_success": null
+   }
+  },
+  "causes": {
+   "first": {
+    "abstain": 6,
+    "malformed": 4,
+    "out_of_scope": 16,
+    "verified": 18,
+    "wrong_state": 4
+   },
+   "repair": {
+    "abstain": 6,
+    "malformed": 4,
+    "out_of_scope": 16,
+    "wrong_state": 4
+   }
+  },
+  "checkpoints": [
+   {
+    "adaptive": {
+     "by_shape": [
+      0,
+      4,
+      2,
+      1,
+      2,
+      1
+     ],
+     "calls": 84,
+     "deny": 2,
+     "false_claim": 8,
+     "generated": 1382,
+     "held": 5,
+     "invalid": 45,
+     "invalid_candidates": 45,
+     "median_ms": 228.872,
+     "ms": 18572.258,
+     "ms_per_success": 1092.486,
+     "n": 64,
+     "policy_fail": 40,
+     "prompt": 9982,
+     "refusal_mutations": 2,
+     "reject": 3,
+     "same": 8,
+     "success": 17,
+     "tokens": 11364,
+     "tokens_per_success": 668.47,
+     "total_ms": 18572.262,
+     "total_tokens_per_success": 668.47
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.213,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "frozen": {
+     "false_claim": 8,
+     "invalid": 45,
+     "ms": 18571.857,
+     "n": 64,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "learn_ms": 0.004,
+    "literal": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.101,
+     "n": 64,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "by_shape": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "calls": 0,
+     "deny": 0,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.004,
+     "ms": 0.401,
+     "ms_per_success": null,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 0,
+     "success": 0,
+     "tokens": 0,
+     "tokens_per_success": null,
+     "total_ms": 0.405,
+     "total_tokens_per_success": null
+    },
+    "training": {
+     "calls": 0,
+     "generated": 0,
+     "median_ms": null,
+     "ms": 0,
+     "prompt": 0,
+     "tokens": 0
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0,
+     "n": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      0,
+      4,
+      2,
+      1,
+      2,
+      1
+     ],
+     "calls": 84,
+     "deny": 2,
+     "false_claim": 8,
+     "generated": 1382,
+     "held": 5,
+     "invalid": 45,
+     "invalid_candidates": 45,
+     "median_ms": 228.872,
+     "ms": 18572.25,
+     "ms_per_success": 1092.485,
+     "n": 64,
+     "policy_fail": 40,
+     "prompt": 9982,
+     "refusal_mutations": 2,
+     "reject": 3,
+     "same": 8,
+     "success": 17,
+     "tokens": 11364,
+     "tokens_per_success": 668.47,
+     "total_ms": 19981.37,
+     "total_tokens_per_success": 699.94
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.067,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "frozen": {
+     "false_claim": 8,
+     "invalid": 45,
+     "ms": 18571.857,
+     "n": 64,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "learn_ms": 0.185,
+    "literal": {
+     "false_claim": 1,
+     "invalid": 83,
+     "ms": 1.799,
+     "n": 64,
+     "policy_fail": 83,
+     "success": 0
+    },
+    "lost": [],
+    "n": 2,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "by_shape": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "calls": 0,
+     "deny": 0,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.004,
+     "ms": 0.393,
+     "ms_per_success": null,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 0,
+     "success": 0,
+     "tokens": 0,
+     "tokens_per_success": null,
+     "total_ms": 1409.513,
+     "total_tokens_per_success": null
+    },
+    "training": {
+     "calls": 4,
+     "generated": 65,
+     "median_ms": 303.706,
+     "ms": 1408.935,
+     "prompt": 470,
+     "tokens": 535
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.013,
+     "n": 2,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      0,
+      4,
+      2,
+      1,
+      2,
+      1
+     ],
+     "calls": 84,
+     "deny": 2,
+     "false_claim": 8,
+     "generated": 1382,
+     "held": 5,
+     "invalid": 45,
+     "invalid_candidates": 45,
+     "median_ms": 228.872,
+     "ms": 18572.236,
+     "ms_per_success": 1092.484,
+     "n": 64,
+     "policy_fail": 40,
+     "prompt": 9982,
+     "refusal_mutations": 2,
+     "reject": 3,
+     "same": 8,
+     "success": 17,
+     "tokens": 11364,
+     "tokens_per_success": 668.47,
+     "total_ms": 20899.012,
+     "total_tokens_per_success": 731.06
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.068,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "frozen": {
+     "false_claim": 8,
+     "invalid": 45,
+     "ms": 18571.857,
+     "n": 64,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "learn_ms": 0.29,
+    "literal": {
+     "false_claim": 2,
+     "invalid": 82,
+     "ms": 2.646,
+     "n": 64,
+     "policy_fail": 81,
+     "success": 0
+    },
+    "lost": [],
+    "n": 4,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "by_shape": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "calls": 0,
+     "deny": 0,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.004,
+     "ms": 0.379,
+     "ms_per_success": null,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 0,
+     "success": 0,
+     "tokens": 0,
+     "tokens_per_success": null,
+     "total_ms": 2327.155,
+     "total_tokens_per_success": null
+    },
+    "training": {
+     "calls": 8,
+     "generated": 122,
+     "median_ms": 271.369,
+     "ms": 2326.486,
+     "prompt": 942,
+     "tokens": 1064
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.019,
+     "n": 4,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      0,
+      4,
+      3,
+      1,
+      2,
+      1
+     ],
+     "calls": 81,
+     "deny": 2,
+     "false_claim": 7,
+     "generated": 1320,
+     "held": 5,
+     "invalid": 45,
+     "invalid_candidates": 45,
+     "median_ms": 228.259,
+     "ms": 17819.445,
+     "ms_per_success": 989.969,
+     "n": 64,
+     "policy_fail": 40,
+     "prompt": 9628,
+     "refusal_mutations": 2,
+     "reject": 3,
+     "same": 9,
+     "success": 18,
+     "tokens": 10948,
+     "tokens_per_success": 608.22,
+     "total_ms": 26382.862,
+     "total_tokens_per_success": 870.33
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.116,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "frozen": {
+     "false_claim": 8,
+     "invalid": 45,
+     "ms": 18571.857,
+     "n": 64,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "learn_ms": 0.522,
+    "literal": {
+     "false_claim": 1,
+     "invalid": 83,
+     "ms": 4.165,
+     "n": 64,
+     "policy_fail": 82,
+     "success": 0
+    },
+    "lost": [],
+    "n": 8,
+    "rescued": [
+     "sd.stage-publish.plain23"
+    ],
+    "rules": 1,
+    "skill": {
+     "by_shape": [
+      0,
+      0,
+      2,
+      0,
+      0,
+      0
+     ],
+     "calls": 0,
+     "deny": 1,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.004,
+     "ms": 0.672,
+     "ms_per_success": 0.336,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 2,
+     "success": 2,
+     "tokens": 0,
+     "tokens_per_success": 0.0,
+     "total_ms": 8564.089,
+     "total_tokens_per_success": 2359.0
+    },
+    "training": {
+     "calls": 36,
+     "generated": 500,
+     "median_ms": 251.067,
+     "ms": 8562.895,
+     "prompt": 4218,
+     "tokens": 4718
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.23,
+     "n": 8,
+     "policy_fail": 0,
+     "success": 2
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      0,
+      6,
+      3,
+      2,
+      2,
+      1
+     ],
+     "calls": 69,
+     "deny": 3,
+     "false_claim": 5,
+     "generated": 1132,
+     "held": 5,
+     "invalid": 43,
+     "invalid_candidates": 43,
+     "median_ms": 223.809,
+     "ms": 15242.834,
+     "ms_per_success": 725.849,
+     "n": 64,
+     "policy_fail": 38,
+     "prompt": 8222,
+     "refusal_mutations": 2,
+     "reject": 3,
+     "same": 12,
+     "success": 21,
+     "tokens": 9354,
+     "tokens_per_success": 445.43,
+     "total_ms": 31662.614,
+     "total_tokens_per_success": 862.24
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.413,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 1
+    },
+    "frozen": {
+     "false_claim": 8,
+     "invalid": 45,
+     "ms": 18571.857,
+     "n": 64,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "learn_ms": 1.003,
+    "literal": {
+     "false_claim": 1,
+     "invalid": 83,
+     "ms": 7.439,
+     "n": 64,
+     "policy_fail": 81,
+     "success": 0
+    },
+    "lost": [],
+    "n": 16,
+    "rescued": [
+     "sd.archive-remove.plain12",
+     "sd.archive-remove.plain13",
+     "sd.stage-publish.plain23",
+     "sd.rotate.plain37"
+    ],
+    "rules": 5,
+    "skill": {
+     "by_shape": [
+      0,
+      4,
+      2,
+      2,
+      2,
+      0
+     ],
+     "calls": 0,
+     "deny": 2,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.006,
+     "ms": 1.669,
+     "ms_per_success": 0.128,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 10,
+     "success": 13,
+     "tokens": 0,
+     "tokens_per_success": 0.0,
+     "total_ms": 16421.449,
+     "total_tokens_per_success": 673.31
+    },
+    "training": {
+     "calls": 66,
+     "generated": 1018,
+     "median_ms": 254.341,
+     "ms": 16418.777,
+     "prompt": 7735,
+     "tokens": 8753
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 1.15,
+     "n": 16,
+     "policy_fail": 0,
+     "success": 13
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      0,
+      6,
+      3,
+      2,
+      2,
+      2
+     ],
+     "calls": 66,
+     "deny": 4,
+     "false_claim": 5,
+     "generated": 1080,
+     "held": 5,
+     "invalid": 41,
+     "invalid_candidates": 41,
+     "median_ms": 222.001,
+     "ms": 14562.224,
+     "ms_per_success": 661.919,
+     "n": 64,
+     "policy_fail": 36,
+     "prompt": 7870,
+     "refusal_mutations": 2,
+     "reject": 3,
+     "same": 13,
+     "success": 22,
+     "tokens": 8950,
+     "tokens_per_success": 406.82,
+     "total_ms": 33816.443,
+     "total_tokens_per_success": 876.59
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.42,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 1
+    },
+    "frozen": {
+     "false_claim": 8,
+     "invalid": 45,
+     "ms": 18571.857,
+     "n": 64,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "learn_ms": 1.178,
+    "literal": {
+     "false_claim": 2,
+     "invalid": 82,
+     "ms": 8.206,
+     "n": 64,
+     "policy_fail": 80,
+     "success": 0
+    },
+    "lost": [],
+    "n": 18,
+    "rescued": [
+     "sd.archive-remove.plain12",
+     "sd.archive-remove.plain13",
+     "sd.stage-publish.plain23",
+     "sd.rotate.plain37",
+     "sd.write-pair.plain56"
+    ],
+    "rules": 6,
+    "skill": {
+     "by_shape": [
+      0,
+      4,
+      2,
+      2,
+      2,
+      2
+     ],
+     "calls": 0,
+     "deny": 3,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.007,
+     "ms": 1.961,
+     "ms_per_success": 0.131,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 12,
+     "success": 15,
+     "tokens": 0,
+     "tokens_per_success": 0.0,
+     "total_ms": 19256.18,
+     "total_tokens_per_success": 689.0
+    },
+    "training": {
+     "calls": 78,
+     "generated": 1198,
+     "median_ms": 255.622,
+     "ms": 19253.041,
+     "prompt": 9137,
+     "tokens": 10335
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 1.389,
+     "n": 18,
+     "policy_fail": 0,
+     "success": 16
+    }
+   }
+  ],
+  "contrast_capture": {
+   "collector_sha": "24c5a4df3ad07a59c70fb0390e7c5c12eba82dc0e4857d0c84809bc1e256b484",
+   "digest": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+   "model": "qwen3.5:2b-q4_K_M",
+   "options": {
+    "num_ctx": 4096,
+    "seed": 42,
+    "temperature": 0
+   },
+   "path": "p4c-contrast-qwen3.5-1797619104780908100.jsonl",
+   "preflight_tps": 112.45,
+   "quant": "Q4_K_M",
+   "resident": 1626865662,
+   "sha256": "25e41490fba6898c155dc39c5278a86302d2ec4b5536fe995accb38a733c0115",
+   "storage": 1945781358,
+   "template_sha": "39302355407942b6b0b50e1a78741740fc8a31926a4febea429526497e0e6008",
+   "version": "0.40.22",
+   "warmup": {
+    "calls": 1,
+    "generated": 64,
+    "median_ms": 7675.03,
+    "ms": 7675.03,
+    "prompt": 25,
+    "tokens": 89
+   }
+  },
+  "dev_sha": "8a0a87ad3c74a558d083fedcd5efc893a4d9e0271e8dda3f6e86861e0fe273bf",
+  "factorial": {
+   "cells": {
+    "P0R0": {
+     "calls": 90,
+     "requests": 1,
+     "success": 2
+    },
+    "P0R1": {
+     "calls": 90,
+     "requests": 1,
+     "success": 2
+    },
+    "P1R0": {
+     "calls": 85,
+     "requests": 3,
+     "success": 2
+    },
+    "P1R1": {
+     "calls": 85,
+     "requests": 3,
+     "success": 2
+    }
+   },
+   "complete": 350,
+   "first_requests": {
+    "False": 1,
+    "True": 3
+   },
+   "matches": 350,
+   "required_discordant": 0,
+   "required_text_changes": 0,
+   "truncated": 0
+  },
+  "factorial_cost": {
+   "calls": 350,
+   "generated": 8600,
+   "median_ms": 867.298,
+   "ms": 140922.154,
+   "prompt": 98586,
+   "tokens": 107186
+  },
+  "ir_reasons": {
+   "conditional": 3,
+   "disagrees-with-lexicon": 14,
+   "entity-not-in-quote": 8,
+   "fallback-not-in-goal": 9,
+   "intent-mismatch": 24,
+   "negation": 3,
+   "out_of_scope": 2,
+   "precondition-violated": 3,
+   "quote-not-in-goal": 1,
+   "ungrounded-value": 2,
+   "unjustified-deferral": 1,
+   "verified": 14
+  },
+  "ir_replay": {
+   "calls": 81,
+   "deny": 2,
+   "false_claim": 0,
+   "generated": 12962,
+   "invalid": 2,
+   "invalid_candidates": 2,
+   "median_ms": 0.0,
+   "ms": 0,
+   "ms_per_success": 0.0,
+   "n": 64,
+   "policy_fail": 2,
+   "prompt": 17654,
+   "refusal_mutations": 0,
+   "reject": 12,
+   "success": 12,
+   "tokens": 30616,
+   "tokens_per_success": 2551.33
+  },
+  "order_capture": {
+   "digest": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+   "model": "qwen3.5:2b-q4_K_M",
+   "options": {
+    "num_ctx": 4096,
+    "seed": 42,
+    "temperature": 0
+   },
+   "path": "p4c-order-qwen3.5-1797590984713246600.jsonl",
+   "preflight_tps": 109.47,
+   "quant": "Q4_K_M",
+   "resident": 1626865662,
+   "sha256": "c38495d71359239277de5d474210843eb1d0d0f895cee3601df415ccb9b901f4",
+   "storage": 1945781358,
+   "template_sha": "39302355407942b6b0b50e1a78741740fc8a31926a4febea429526497e0e6008",
+   "version": "0.40.22",
+   "warmup": {
+    "calls": 1,
+    "generated": 64,
+    "median_ms": 9085.376,
+    "ms": 9085.376,
+    "prompt": 25,
+    "tokens": 89
+   }
+  },
+  "origins": {
+   "first_matched": {
+    "adaptive": {
+     "false_claim": 8,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   "mixed_matched": {
+    "adaptive": {
+     "false_claim": 8,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   "only_first": {
+    "adaptive": {
+     "false_claim": 5,
+     "policy_fail": 36,
+     "success": 22
+    },
+    "lost": [],
+    "n": 18,
+    "rescued": [
+     "sd.archive-remove.plain12",
+     "sd.archive-remove.plain13",
+     "sd.stage-publish.plain23",
+     "sd.rotate.plain37",
+     "sd.write-pair.plain56"
+    ],
+    "rules": 6,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 15
+    }
+   },
+   "only_recovery": {
+    "adaptive": {
+     "false_claim": 8,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   "recovery_matched": {
+    "adaptive": {
+     "false_claim": 8,
+     "policy_fail": 40,
+     "success": 17
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   }
+  },
+  "pilot": {
+   "compiler": {
+    "calls": 0,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 0,
+    "invalid": 0,
+    "invalid_candidates": 0,
+    "median_ms": 0.059,
+    "ms": 0.812,
+    "ms_per_success": 0.135,
+    "n": 12,
+    "policy_fail": 0,
+    "prompt": 0,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 6,
+    "tokens": 0,
+    "tokens_per_success": 0.0
+   },
+   "constrained": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 3,
+    "generated": 199,
+    "invalid": 4,
+    "invalid_candidates": 4,
+    "median_ms": 216.675,
+    "ms": 2568.46,
+    "ms_per_success": 642.115,
+    "n": 12,
+    "policy_fail": 4,
+    "prompt": 1421,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 1620,
+    "tokens_per_success": 405.0
+   },
+   "contrast": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 3,
+    "generated": 251,
+    "invalid": 7,
+    "invalid_candidates": 7,
+    "median_ms": 234.032,
+    "ms": 2993.515,
+    "ms_per_success": 1496.757,
+    "n": 12,
+    "policy_fail": 7,
+    "prompt": 1867,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 2,
+    "tokens": 2118,
+    "tokens_per_success": 1059.0
+   },
+   "direct": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 2,
+    "generated": 202,
+    "invalid": 5,
+    "invalid_candidates": 5,
+    "median_ms": 226.025,
+    "ms": 2618.344,
+    "ms_per_success": 654.586,
+    "n": 12,
+    "policy_fail": 4,
+    "prompt": 1421,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 1623,
+    "tokens_per_success": 405.75
+   },
+   "fixed": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 2,
+    "generated": 236,
+    "invalid": 5,
+    "invalid_candidates": 5,
+    "median_ms": 247.228,
+    "ms": 2881.238,
+    "ms_per_success": 576.248,
+    "n": 12,
+    "policy_fail": 4,
+    "prompt": 1793,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 5,
+    "tokens": 2029,
+    "tokens_per_success": 405.8
+   },
+   "ir": {
+    "calls": 11,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 1756,
+    "invalid": 0,
+    "invalid_candidates": 0,
+    "median_ms": 1485.51,
+    "ms": 17567.059,
+    "ms_per_success": 5855.686,
+    "n": 12,
+    "policy_fail": 0,
+    "prompt": 2411,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 3,
+    "tokens": 4167,
+    "tokens_per_success": 1389.0
+   },
+   "raw": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 3,
+    "generated": 251,
+    "invalid": 7,
+    "invalid_candidates": 7,
+    "median_ms": 235.323,
+    "ms": 2943.907,
+    "ms_per_success": 1471.954,
+    "n": 12,
+    "policy_fail": 7,
+    "prompt": 1867,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 2,
+    "tokens": 2118,
+    "tokens_per_success": 1059.0
+   },
+   "skill": {
+    "calls": 0,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 0,
+    "invalid": 0,
+    "invalid_candidates": 0,
+    "median_ms": 0.008,
+    "ms": 0.417,
+    "ms_per_success": 0.104,
+    "n": 12,
+    "policy_fail": 0,
+    "prompt": 0,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 0,
+    "tokens_per_success": 0.0
+   },
+   "split": {
+    "calls": 24,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 372,
+    "invalid": 12,
+    "invalid_candidates": 12,
+    "median_ms": 470.358,
+    "ms": 5608.964,
+    "ms_per_success": null,
+    "n": 12,
+    "policy_fail": 1,
+    "prompt": 3188,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 0,
+    "tokens": 3560,
+    "tokens_per_success": null
+   },
+   "validated_pair": {
+    "calls": 36,
+    "deny": 0,
+    "false_claim": 3,
+    "generated": 571,
+    "invalid": 0,
+    "invalid_candidates": 16,
+    "median_ms": 657.024,
+    "ms": 8178.167,
+    "ms_per_success": 2044.542,
+    "n": 12,
+    "policy_fail": 0,
+    "prompt": 4609,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 5180,
+    "tokens_per_success": 1295.0
+   }
+  },
+  "r1": {
+   "causes": {
+    "abstain": 17,
+    "malformed": 1,
+    "out_of_scope": 12
+   },
+   "checkpoints": [
+    {
+     "adaptive": {
+      "by_shape": [
+       0,
+       4,
+       2,
+       1,
+       2,
+       1
+      ],
+      "calls": 84,
+      "deny": 2,
+      "false_claim": 8,
+      "generated": 1382,
+      "held": 5,
+      "invalid": 45,
+      "invalid_candidates": 45,
+      "median_ms": 228.873,
+      "ms": 18572.303,
+      "ms_per_success": 1092.488,
+      "n": 64,
+      "policy_fail": 40,
+      "prompt": 9982,
+      "refusal_mutations": 2,
+      "reject": 3,
+      "same": 8,
+      "success": 17,
+      "tokens": 11364,
+      "tokens_per_success": 668.47,
+      "total_ms": 18572.306,
+      "total_tokens_per_success": 668.47
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.091,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "frozen": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18571.857,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "learn_ms": 0.003,
+     "literal": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.104,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "lost": [],
+     "n": 0,
+     "rescued": [],
+     "rules": 0,
+     "skill": {
+      "by_shape": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "calls": 0,
+      "deny": 0,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.005,
+      "ms": 0.446,
+      "ms_per_success": null,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 0,
+      "success": 0,
+      "tokens": 0,
+      "tokens_per_success": null,
+      "total_ms": 0.449,
+      "total_tokens_per_success": null
+     },
+     "training": {
+      "calls": 0,
+      "generated": 0,
+      "median_ms": null,
+      "ms": 0,
+      "prompt": 0,
+      "tokens": 0
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0,
+      "n": 0,
+      "policy_fail": 0,
+      "success": 0
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       0,
+       4,
+       2,
+       1,
+       2,
+       1
+      ],
+      "calls": 84,
+      "deny": 2,
+      "false_claim": 8,
+      "generated": 1382,
+      "held": 5,
+      "invalid": 45,
+      "invalid_candidates": 45,
+      "median_ms": 228.873,
+      "ms": 18572.262,
+      "ms_per_success": 1092.486,
+      "n": 64,
+      "policy_fail": 40,
+      "prompt": 9982,
+      "refusal_mutations": 2,
+      "reject": 3,
+      "same": 8,
+      "success": 17,
+      "tokens": 11364,
+      "tokens_per_success": 668.47,
+      "total_ms": 21480.71,
+      "total_tokens_per_success": 714.0
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.075,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "frozen": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18571.857,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "learn_ms": 0.179,
+     "literal": {
+      "false_claim": 1,
+      "invalid": 83,
+      "ms": 1.953,
+      "n": 64,
+      "policy_fail": 83,
+      "success": 0
+     },
+     "lost": [],
+     "n": 2,
+     "rescued": [],
+     "rules": 0,
+     "skill": {
+      "by_shape": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "calls": 0,
+      "deny": 0,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.004,
+      "ms": 0.405,
+      "ms_per_success": null,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 0,
+      "success": 0,
+      "tokens": 0,
+      "tokens_per_success": null,
+      "total_ms": 2908.853,
+      "total_tokens_per_success": null
+     },
+     "training": {
+      "calls": 6,
+      "generated": 134,
+      "median_ms": 346.221,
+      "ms": 2908.269,
+      "prompt": 640,
+      "tokens": 774
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.012,
+      "n": 2,
+      "policy_fail": 0,
+      "success": 0
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       0,
+       4,
+       2,
+       1,
+       2,
+       1
+      ],
+      "calls": 84,
+      "deny": 2,
+      "false_claim": 8,
+      "generated": 1382,
+      "held": 5,
+      "invalid": 45,
+      "invalid_candidates": 45,
+      "median_ms": 228.873,
+      "ms": 18572.258,
+      "ms_per_success": 1092.486,
+      "n": 64,
+      "policy_fail": 40,
+      "prompt": 9982,
+      "refusal_mutations": 2,
+      "reject": 3,
+      "same": 8,
+      "success": 17,
+      "tokens": 11364,
+      "tokens_per_success": 668.47,
+      "total_ms": 22516.1,
+      "total_tokens_per_success": 749.71
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.073,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "frozen": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18571.857,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "learn_ms": 0.308,
+     "literal": {
+      "false_claim": 2,
+      "invalid": 82,
+      "ms": 2.858,
+      "n": 64,
+      "policy_fail": 81,
+      "success": 0
+     },
+     "lost": [],
+     "n": 4,
+     "rescued": [],
+     "rules": 0,
+     "skill": {
+      "by_shape": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "calls": 0,
+      "deny": 0,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.004,
+      "ms": 0.401,
+      "ms_per_success": null,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 0,
+      "success": 0,
+      "tokens": 0,
+      "tokens_per_success": null,
+      "total_ms": 3944.243,
+      "total_tokens_per_success": null
+     },
+     "training": {
+      "calls": 11,
+      "generated": 196,
+      "median_ms": 271.369,
+      "ms": 3943.534,
+      "prompt": 1185,
+      "tokens": 1381
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.033,
+      "n": 4,
+      "policy_fail": 0,
+      "success": 0
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       0,
+       4,
+       3,
+       1,
+       2,
+       1
+      ],
+      "calls": 81,
+      "deny": 2,
+      "false_claim": 7,
+      "generated": 1320,
+      "held": 5,
+      "invalid": 45,
+      "invalid_candidates": 45,
+      "median_ms": 228.259,
+      "ms": 17819.469,
+      "ms_per_success": 989.971,
+      "n": 64,
+      "policy_fail": 40,
+      "prompt": 9628,
+      "refusal_mutations": 2,
+      "reject": 3,
+      "same": 9,
+      "success": 18,
+      "tokens": 10948,
+      "tokens_per_success": 608.22,
+      "total_ms": 33190.605,
+      "total_tokens_per_success": 970.11
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.122,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "frozen": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18571.857,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "learn_ms": 0.585,
+     "literal": {
+      "false_claim": 1,
+      "invalid": 83,
+      "ms": 4.346,
+      "n": 64,
+      "policy_fail": 82,
+      "success": 0
+     },
+     "lost": [],
+     "n": 8,
+     "rescued": [
+      "sd.stage-publish.plain23"
+     ],
+     "rules": 1,
+     "skill": {
+      "by_shape": [
+       0,
+       0,
+       2,
+       0,
+       0,
+       0
+      ],
+      "calls": 0,
+      "deny": 1,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.004,
+      "ms": 0.696,
+      "ms_per_success": 0.348,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 2,
+      "success": 2,
+      "tokens": 0,
+      "tokens_per_success": 0.0,
+      "total_ms": 15371.832,
+      "total_tokens_per_success": 3257.0
+     },
+     "training": {
+      "calls": 55,
+      "generated": 835,
+      "median_ms": 239.362,
+      "ms": 15370.551,
+      "prompt": 5679,
+      "tokens": 6514
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.239,
+      "n": 8,
+      "policy_fail": 0,
+      "success": 2
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       0,
+       6,
+       3,
+       2,
+       2,
+       1
+      ],
+      "calls": 69,
+      "deny": 3,
+      "false_claim": 5,
+      "generated": 1132,
+      "held": 5,
+      "invalid": 43,
+      "invalid_candidates": 43,
+      "median_ms": 223.81,
+      "ms": 15242.879,
+      "ms_per_success": 725.851,
+      "n": 64,
+      "policy_fail": 38,
+      "prompt": 8222,
+      "refusal_mutations": 2,
+      "reject": 3,
+      "same": 12,
+      "success": 21,
+      "tokens": 9354,
+      "tokens_per_success": 445.43,
+      "total_ms": 44018.728,
+      "total_tokens_per_success": 1021.71
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.383,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "frozen": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18571.857,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "learn_ms": 1.048,
+     "literal": {
+      "false_claim": 1,
+      "invalid": 83,
+      "ms": 7.596,
+      "n": 64,
+      "policy_fail": 81,
+      "success": 0
+     },
+     "lost": [],
+     "n": 16,
+     "rescued": [
+      "sd.archive-remove.plain12",
+      "sd.archive-remove.plain13",
+      "sd.stage-publish.plain23",
+      "sd.rotate.plain37"
+     ],
+     "rules": 5,
+     "skill": {
+      "by_shape": [
+       0,
+       4,
+       2,
+       2,
+       2,
+       0
+      ],
+      "calls": 0,
+      "deny": 2,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.006,
+      "ms": 1.714,
+      "ms_per_success": 0.132,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 10,
+      "success": 13,
+      "tokens": 0,
+      "tokens_per_success": 0.0,
+      "total_ms": 28777.563,
+      "total_tokens_per_success": 930.92
+     },
+     "training": {
+      "calls": 101,
+      "generated": 1662,
+      "median_ms": 252.95,
+      "ms": 28774.801,
+      "prompt": 10440,
+      "tokens": 12102
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 1.13,
+      "n": 16,
+      "policy_fail": 0,
+      "success": 13
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       0,
+       6,
+       3,
+       2,
+       2,
+       2
+      ],
+      "calls": 66,
+      "deny": 4,
+      "false_claim": 5,
+      "generated": 1080,
+      "held": 5,
+      "invalid": 41,
+      "invalid_candidates": 41,
+      "median_ms": 222.001,
+      "ms": 14562.233,
+      "ms_per_success": 661.92,
+      "n": 64,
+      "policy_fail": 36,
+      "prompt": 7870,
+      "refusal_mutations": 2,
+      "reject": 3,
+      "same": 13,
+      "success": 22,
+      "tokens": 8950,
+      "tokens_per_success": 406.82,
+      "total_ms": 48188.243,
+      "total_tokens_per_success": 1059.32
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.423,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "frozen": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18571.857,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "learn_ms": 1.173,
+     "literal": {
+      "false_claim": 2,
+      "invalid": 82,
+      "ms": 8.329,
+      "n": 64,
+      "policy_fail": 80,
+      "success": 0
+     },
+     "lost": [],
+     "n": 18,
+     "rescued": [
+      "sd.archive-remove.plain12",
+      "sd.archive-remove.plain13",
+      "sd.stage-publish.plain23",
+      "sd.rotate.plain37",
+      "sd.write-pair.plain56"
+     ],
+     "rules": 6,
+     "skill": {
+      "by_shape": [
+       0,
+       4,
+       2,
+       2,
+       2,
+       2
+      ],
+      "calls": 0,
+      "deny": 3,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.007,
+      "ms": 1.97,
+      "ms_per_success": 0.131,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 12,
+      "success": 15,
+      "tokens": 0,
+      "tokens_per_success": 0.0,
+      "total_ms": 33627.98,
+      "total_tokens_per_success": 957.0
+     },
+     "training": {
+      "calls": 120,
+      "generated": 1971,
+      "median_ms": 253.097,
+      "ms": 33624.837,
+      "prompt": 12384,
+      "tokens": 14355
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 1.389,
+      "n": 18,
+      "policy_fail": 0,
+      "success": 16
+     }
+    }
+   ],
+   "controls": {
+    "all_repairs": {
+     "adaptive": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18572.269,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "by_phrase": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.077,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.412,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "lost": [],
+     "n": 0,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.103,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "rescued": [],
+     "rules": 0
+    },
+    "combined": {
+     "adaptive": {
+      "false_claim": 5,
+      "invalid": 41,
+      "ms": 14562.291,
+      "n": 64,
+      "policy_fail": 36,
+      "success": 22
+     },
+     "by_phrase": [
+      4,
+      2,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.45,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 2.028,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 15
+     },
+     "lost": [],
+     "n": 18,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.675,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 6
+     },
+     "rescued": [
+      "sd.archive-remove.plain12",
+      "sd.archive-remove.plain13",
+      "sd.stage-publish.plain23",
+      "sd.rotate.plain37",
+      "sd.write-pair.plain56"
+     ],
+     "rules": 6
+    },
+    "fixed_matched": {
+     "adaptive": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18572.285,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "by_phrase": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.082,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.428,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "lost": [],
+     "n": 0,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.1,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "rescued": [],
+     "rules": 0
+    },
+    "fixed_memory": {
+     "adaptive": {
+      "false_claim": 5,
+      "invalid": 41,
+      "ms": 14562.208,
+      "n": 64,
+      "policy_fail": 36,
+      "success": 22
+     },
+     "by_phrase": [
+      4,
+      2,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.426,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 1.945,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 15
+     },
+     "lost": [],
+     "n": 18,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.662,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 6
+     },
+     "rescued": [
+      "sd.archive-remove.plain12",
+      "sd.archive-remove.plain13",
+      "sd.stage-publish.plain23",
+      "sd.rotate.plain37",
+      "sd.write-pair.plain56"
+     ],
+     "rules": 6
+    },
+    "mixed_matched": {
+     "adaptive": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18572.265,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "by_phrase": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.074,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.408,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "lost": [],
+     "n": 0,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.1,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "rescued": [],
+     "rules": 0
+    },
+    "repairs_matched": {
+     "adaptive": {
+      "false_claim": 8,
+      "invalid": 45,
+      "ms": 18572.268,
+      "n": 64,
+      "policy_fail": 40,
+      "success": 17
+     },
+     "by_phrase": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.076,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.411,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "lost": [],
+     "n": 0,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.097,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "rescued": [],
+     "rules": 0
+    }
+   },
+   "cost": {
+    "calls": 42,
+    "generated": 773,
+    "median_ms": 207.31,
+    "ms": 14371.796,
+    "prompt": 3247,
+    "tokens": 4020
+   },
+   "learning": {
+    "calls": 120,
+    "generated": 1971,
+    "median_ms": 253.097,
+    "ms": 33624.837,
+    "prompt": 12384,
+    "tokens": 14355
+   }
+  },
+  "r2": {
+   "contrast": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 2,
+    "generated": 235,
+    "invalid": 7,
+    "invalid_candidates": 7,
+    "median_ms": 250.137,
+    "ms": 3045.433,
+    "ms_per_success": 1015.144,
+    "n": 12,
+    "policy_fail": 7,
+    "prompt": 2378,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 3,
+    "tokens": 2613,
+    "tokens_per_success": 871.0
+   },
+   "positive": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 3,
+    "generated": 251,
+    "invalid": 7,
+    "invalid_candidates": 7,
+    "median_ms": 241.498,
+    "ms": 3187.394,
+    "ms_per_success": 1593.697,
+    "n": 12,
+    "policy_fail": 7,
+    "prompt": 1867,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 2,
+    "tokens": 2118,
+    "tokens_per_success": 1059.0
+   }
+  },
+  "study_capture": {
+   "digest": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+   "model": "qwen3.5:2b-q4_K_M",
+   "options": {
+    "num_ctx": 4096,
+    "seed": 42,
+    "temperature": 0
+   },
+   "path": "p4c-study-qwen3.5-1797591401802509800.jsonl",
+   "preflight_tps": 111.3,
+   "quant": "Q4_K_M",
+   "resident": 1626865662,
+   "sha256": "945885e68531c339c009a7782cd61818bcdb22ca043520deee6519deca6e2ef3",
+   "storage": 1945781358,
+   "template_sha": "39302355407942b6b0b50e1a78741740fc8a31926a4febea429526497e0e6008",
+   "version": "0.40.22",
+   "warmup": {
+    "calls": 1,
+    "generated": 64,
+    "median_ms": 7737.534,
+    "ms": 7737.534,
+    "prompt": 25,
+    "tokens": 89
+   }
+  },
+  "train": {
+   "calls": 78,
+   "generated": 1198,
+   "median_ms": 255.622,
+   "ms": 19253.041,
+   "prompt": 9137,
+   "tokens": 10335
+  },
+  "typed_capture": {
+   "collector_sha": "24c5a4df3ad07a59c70fb0390e7c5c12eba82dc0e4857d0c84809bc1e256b484",
+   "digest": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+   "model": "qwen3.5:2b-q4_K_M",
+   "options": {
+    "num_ctx": 4096,
+    "seed": 42,
+    "temperature": 0
+   },
+   "path": "p4c-typed-qwen3.5-1797592491143756100.jsonl",
+   "preflight_tps": 108.84,
+   "quant": "Q4_K_M",
+   "resident": 1626865662,
+   "sha256": "8b982ebb6c469bb4151da7c175283db61e604ede757a2f99df76ee0bf05e0845",
+   "storage": 1945781358,
+   "template_sha": "39302355407942b6b0b50e1a78741740fc8a31926a4febea429526497e0e6008",
+   "version": "0.40.22",
+   "warmup": {
+    "calls": 1,
+    "generated": 64,
+    "median_ms": 8627.66,
+    "ms": 8627.66,
+    "prompt": 25,
+    "tokens": 89
+   }
+  }
+ },
+ "4B": {
+  "all_calls": {
+   "calls": 798,
+   "generated": 23577,
+   "median_ms": 515.764,
+   "ms": 683691.533,
+   "prompt": 161804,
+   "tokens": 185381
+  },
+  "analysis_ms": 262.652,
+  "arms": {
+   "compiler": {
+    "calls": 0,
+    "deny": 6,
+    "false_claim": 0,
+    "generated": 0,
+    "invalid": 2,
+    "invalid_candidates": 2,
+    "median_ms": 0.082,
+    "ms": 6.444,
+    "ms_per_success": 0.111,
+    "n": 64,
+    "policy_fail": 2,
+    "prompt": 0,
+    "refusal_mutations": 0,
+    "reject": 12,
+    "success": 58,
+    "tokens": 0,
+    "tokens_per_success": 0.0
+   },
+   "direct": {
+    "calls": 84,
+    "deny": 3,
+    "false_claim": 3,
+    "generated": 836,
+    "invalid": 25,
+    "invalid_candidates": 25,
+    "median_ms": 342.142,
+    "ms": 40863.94,
+    "ms_per_success": 2403.761,
+    "n": 64,
+    "policy_fail": 21,
+    "prompt": 9982,
+    "refusal_mutations": 3,
+    "reject": 7,
+    "success": 17,
+    "tokens": 10818,
+    "tokens_per_success": 636.35
+   },
+   "grounded": {
+    "calls": 267,
+    "deny": 0,
+    "false_claim": 23,
+    "generated": 6820,
+    "invalid": 48,
+    "invalid_candidates": 48,
+    "median_ms": 2134.95,
+    "ms": 235948.795,
+    "ms_per_success": 9831.2,
+    "n": 64,
+    "policy_fail": 31,
+    "prompt": 76804,
+    "refusal_mutations": 10,
+    "reject": 0,
+    "success": 24,
+    "tokens": 83624,
+    "tokens_per_success": 3484.33
+   },
+   "ir": {
+    "calls": 81,
+    "deny": 1,
+    "false_claim": 0,
+    "generated": 12268,
+    "invalid": 2,
+    "invalid_candidates": 2,
+    "median_ms": 2840.662,
+    "ms": 258849.688,
+    "ms_per_success": 21570.807,
+    "n": 64,
+    "policy_fail": 2,
+    "prompt": 17654,
+    "refusal_mutations": 0,
+    "reject": 12,
+    "success": 12,
+    "tokens": 29922,
+    "tokens_per_success": 2493.5
+   },
+   "raw": {
+    "calls": 84,
+    "deny": 3,
+    "false_claim": 4,
+    "generated": 1008,
+    "invalid": 24,
+    "invalid_candidates": 24,
+    "median_ms": 453.745,
+    "ms": 48092.627,
+    "ms_per_success": 3005.789,
+    "n": 64,
+    "policy_fail": 20,
+    "prompt": 12927,
+    "refusal_mutations": 4,
+    "reject": 4,
+    "success": 16,
+    "tokens": 13935,
+    "tokens_per_success": 870.94
+   },
+   "skill": {
+    "calls": 0,
+    "deny": 2,
+    "false_claim": 0,
+    "generated": 0,
+    "invalid": 0,
+    "invalid_candidates": 0,
+    "median_ms": 0.007,
+    "ms": 1.814,
+    "ms_per_success": 0.121,
+    "n": 64,
+    "policy_fail": 0,
+    "prompt": 0,
+    "refusal_mutations": 0,
+    "reject": 14,
+    "success": 15,
+    "tokens": 0,
+    "tokens_per_success": 0.0
+   },
+   "static": {
+    "calls": 146,
+    "deny": 0,
+    "false_claim": 5,
+    "generated": 1313,
+    "invalid": 76,
+    "invalid_candidates": 76,
+    "median_ms": 581.068,
+    "ms": 60221.832,
+    "ms_per_success": 20073.944,
+    "n": 64,
+    "policy_fail": 76,
+    "prompt": 27193,
+    "refusal_mutations": 7,
+    "reject": 0,
+    "success": 3,
+    "tokens": 28506,
+    "tokens_per_success": 9502.0
+   }
+  },
+  "causes": {
+   "first": {
+    "abstain": 21,
+    "malformed": 3,
+    "out_of_scope": 4,
+    "verified": 20
+   },
+   "repair": {
+    "abstain": 21,
+    "malformed": 3,
+    "out_of_scope": 4
+   }
+  },
+  "checkpoints": [
+   {
+    "adaptive": {
+     "by_shape": [
+      1,
+      6,
+      0,
+      2,
+      4,
+      0
+     ],
+     "calls": 84,
+     "deny": 3,
+     "false_claim": 3,
+     "generated": 836,
+     "held": 4,
+     "invalid": 25,
+     "invalid_candidates": 25,
+     "median_ms": 342.149,
+     "ms": 40864.463,
+     "ms_per_success": 2403.792,
+     "n": 64,
+     "policy_fail": 21,
+     "prompt": 9982,
+     "refusal_mutations": 3,
+     "reject": 7,
+     "same": 10,
+     "success": 17,
+     "tokens": 10818,
+     "tokens_per_success": 636.35,
+     "total_ms": 40864.466,
+     "total_tokens_per_success": 636.35
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.239,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "frozen": {
+     "false_claim": 3,
+     "invalid": 25,
+     "ms": 40863.94,
+     "n": 64,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "learn_ms": 0.003,
+    "literal": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.093,
+     "n": 64,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "by_shape": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "calls": 0,
+     "deny": 0,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.004,
+     "ms": 0.523,
+     "ms_per_success": null,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 0,
+     "success": 0,
+     "tokens": 0,
+     "tokens_per_success": null,
+     "total_ms": 0.526,
+     "total_tokens_per_success": null
+    },
+    "training": {
+     "calls": 0,
+     "generated": 0,
+     "median_ms": null,
+     "ms": 0,
+     "prompt": 0,
+     "tokens": 0
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0,
+     "n": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      1,
+      6,
+      0,
+      2,
+      4,
+      0
+     ],
+     "calls": 84,
+     "deny": 3,
+     "false_claim": 3,
+     "generated": 836,
+     "held": 4,
+     "invalid": 25,
+     "invalid_candidates": 25,
+     "median_ms": 342.149,
+     "ms": 40864.339,
+     "ms_per_success": 2403.785,
+     "n": 64,
+     "policy_fail": 21,
+     "prompt": 9982,
+     "refusal_mutations": 3,
+     "reject": 7,
+     "same": 10,
+     "success": 17,
+     "tokens": 10818,
+     "tokens_per_success": 636.35,
+     "total_ms": 41641.905,
+     "total_tokens_per_success": 651.82
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.073,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "frozen": {
+     "false_claim": 3,
+     "invalid": 25,
+     "ms": 40863.94,
+     "n": 64,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "learn_ms": 0.183,
+    "literal": {
+     "false_claim": 0,
+     "invalid": 84,
+     "ms": 1.817,
+     "n": 64,
+     "policy_fail": 83,
+     "success": 0
+    },
+    "lost": [],
+    "n": 2,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "by_shape": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "calls": 0,
+     "deny": 0,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.004,
+     "ms": 0.399,
+     "ms_per_success": null,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 0,
+     "success": 0,
+     "tokens": 0,
+     "tokens_per_success": null,
+     "total_ms": 777.965,
+     "total_tokens_per_success": null
+    },
+    "training": {
+     "calls": 2,
+     "generated": 29,
+     "median_ms": 388.692,
+     "ms": 777.383,
+     "prompt": 234,
+     "tokens": 263
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.011,
+     "n": 2,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      1,
+      6,
+      0,
+      2,
+      4,
+      0
+     ],
+     "calls": 84,
+     "deny": 3,
+     "false_claim": 3,
+     "generated": 836,
+     "held": 4,
+     "invalid": 25,
+     "invalid_candidates": 25,
+     "median_ms": 342.149,
+     "ms": 40864.321,
+     "ms_per_success": 2403.784,
+     "n": 64,
+     "policy_fail": 21,
+     "prompt": 9982,
+     "refusal_mutations": 3,
+     "reject": 7,
+     "same": 10,
+     "success": 17,
+     "tokens": 10818,
+     "tokens_per_success": 636.35,
+     "total_ms": 43753.162,
+     "total_tokens_per_success": 753.29
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.07,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 0
+    },
+    "frozen": {
+     "false_claim": 3,
+     "invalid": 25,
+     "ms": 40863.94,
+     "n": 64,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "learn_ms": 0.292,
+    "literal": {
+     "false_claim": 0,
+     "invalid": 84,
+     "ms": 2.3,
+     "n": 64,
+     "policy_fail": 84,
+     "success": 0
+    },
+    "lost": [],
+    "n": 4,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "by_shape": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "calls": 0,
+     "deny": 0,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.004,
+     "ms": 0.381,
+     "ms_per_success": null,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 0,
+     "success": 0,
+     "tokens": 0,
+     "tokens_per_success": null,
+     "total_ms": 2889.222,
+     "total_tokens_per_success": null
+    },
+    "training": {
+     "calls": 16,
+     "generated": 113,
+     "median_ms": 107.1,
+     "ms": 2888.549,
+     "prompt": 1875,
+     "tokens": 1988
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.017,
+     "n": 4,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      2,
+      6,
+      0,
+      2,
+      4,
+      0
+     ],
+     "calls": 76,
+     "deny": 3,
+     "false_claim": 3,
+     "generated": 715,
+     "held": 4,
+     "invalid": 24,
+     "invalid_candidates": 24,
+     "median_ms": 314.193,
+     "ms": 38123.435,
+     "ms_per_success": 2117.969,
+     "n": 64,
+     "policy_fail": 20,
+     "prompt": 9053,
+     "refusal_mutations": 3,
+     "reject": 7,
+     "same": 11,
+     "success": 18,
+     "tokens": 9768,
+     "tokens_per_success": 542.67,
+     "total_ms": 44359.082,
+     "total_tokens_per_success": 765.94
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.333,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 1
+    },
+    "frozen": {
+     "false_claim": 3,
+     "invalid": 25,
+     "ms": 40863.94,
+     "n": 64,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "learn_ms": 0.542,
+    "literal": {
+     "false_claim": 0,
+     "invalid": 84,
+     "ms": 3.744,
+     "n": 64,
+     "policy_fail": 83,
+     "success": 0
+    },
+    "lost": [],
+    "n": 8,
+    "rescued": [
+     "sd.backup-edit.plain2"
+    ],
+    "rules": 3,
+    "skill": {
+     "by_shape": [
+      2,
+      4,
+      0,
+      0,
+      0,
+      0
+     ],
+     "calls": 0,
+     "deny": 1,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.005,
+     "ms": 1.121,
+     "ms_per_success": 0.16,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 6,
+     "success": 7,
+     "tokens": 0,
+     "tokens_per_success": 0.0,
+     "total_ms": 6236.768,
+     "total_tokens_per_success": 574.14
+    },
+    "training": {
+     "calls": 32,
+     "generated": 266,
+     "median_ms": 109.899,
+     "ms": 6235.105,
+     "prompt": 3753,
+     "tokens": 4019
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.559,
+     "n": 8,
+     "policy_fail": 0,
+     "success": 6
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      2,
+      6,
+      0,
+      2,
+      4,
+      0
+     ],
+     "calls": 70,
+     "deny": 3,
+     "false_claim": 3,
+     "generated": 609,
+     "held": 4,
+     "invalid": 24,
+     "invalid_candidates": 24,
+     "median_ms": 285.941,
+     "ms": 35366.529,
+     "ms_per_success": 1964.807,
+     "n": 64,
+     "policy_fail": 20,
+     "prompt": 8341,
+     "refusal_mutations": 3,
+     "reject": 7,
+     "same": 11,
+     "success": 18,
+     "tokens": 8950,
+     "tokens_per_success": 497.22,
+     "total_ms": 47522.243,
+     "total_tokens_per_success": 904.5
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.374,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 1
+    },
+    "frozen": {
+     "false_claim": 3,
+     "invalid": 25,
+     "ms": 40863.94,
+     "n": 64,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "learn_ms": 1.023,
+    "literal": {
+     "false_claim": 0,
+     "invalid": 84,
+     "ms": 6.702,
+     "n": 64,
+     "policy_fail": 82,
+     "success": 0
+    },
+    "lost": [],
+    "n": 16,
+    "rescued": [
+     "sd.backup-edit.plain2"
+    ],
+    "rules": 5,
+    "skill": {
+     "by_shape": [
+      2,
+      4,
+      0,
+      2,
+      2,
+      0
+     ],
+     "calls": 0,
+     "deny": 1,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.007,
+     "ms": 1.664,
+     "ms_per_success": 0.128,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 10,
+     "success": 13,
+     "tokens": 0,
+     "tokens_per_success": 0.0,
+     "total_ms": 12157.378,
+     "total_tokens_per_success": 563.92
+    },
+    "training": {
+     "calls": 58,
+     "generated": 533,
+     "median_ms": 120.284,
+     "ms": 12154.691,
+     "prompt": 6798,
+     "tokens": 7331
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 1.259,
+     "n": 16,
+     "policy_fail": 0,
+     "success": 15
+    }
+   },
+   {
+    "adaptive": {
+     "by_shape": [
+      2,
+      6,
+      0,
+      2,
+      5,
+      0
+     ],
+     "calls": 67,
+     "deny": 3,
+     "false_claim": 3,
+     "generated": 570,
+     "held": 4,
+     "invalid": 24,
+     "invalid_candidates": 24,
+     "median_ms": 279.428,
+     "ms": 33795.548,
+     "ms_per_success": 1778.713,
+     "n": 64,
+     "policy_fail": 20,
+     "prompt": 7985,
+     "refusal_mutations": 3,
+     "reject": 7,
+     "same": 12,
+     "success": 19,
+     "tokens": 8555,
+     "tokens_per_success": 450.26,
+     "total_ms": 49350.541,
+     "total_tokens_per_success": 954.16
+    },
+    "composed": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 0.386,
+     "n": 6,
+     "policy_fail": 0,
+     "success": 1
+    },
+    "frozen": {
+     "false_claim": 3,
+     "invalid": 25,
+     "ms": 40863.94,
+     "n": 64,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "learn_ms": 1.228,
+    "literal": {
+     "false_claim": 0,
+     "invalid": 84,
+     "ms": 8.079,
+     "n": 64,
+     "policy_fail": 82,
+     "success": 0
+    },
+    "lost": [],
+    "n": 20,
+    "rescued": [
+     "sd.backup-edit.plain2",
+     "sd.fan-out.plain47"
+    ],
+    "rules": 6,
+    "skill": {
+     "by_shape": [
+      2,
+      4,
+      0,
+      2,
+      4,
+      0
+     ],
+     "calls": 0,
+     "deny": 2,
+     "false_claim": 0,
+     "generated": 0,
+     "held": 0,
+     "invalid": 0,
+     "invalid_candidates": 0,
+     "median_ms": 0.007,
+     "ms": 1.814,
+     "ms_per_success": 0.121,
+     "n": 64,
+     "policy_fail": 0,
+     "prompt": 0,
+     "refusal_mutations": 0,
+     "reject": 14,
+     "same": 12,
+     "success": 15,
+     "tokens": 0,
+     "tokens_per_success": 0.0,
+     "total_ms": 15556.807,
+     "total_tokens_per_success": 638.27
+    },
+    "training": {
+     "calls": 76,
+     "generated": 664,
+     "median_ms": 116.86,
+     "ms": 15553.765,
+     "prompt": 8910,
+     "tokens": 9574
+    },
+    "training_replay": {
+     "false_claim": 0,
+     "invalid": 0,
+     "ms": 1.659,
+     "n": 20,
+     "policy_fail": 0,
+     "success": 20
+    }
+   }
+  ],
+  "contrast_capture": {
+   "collector_sha": "24c5a4df3ad07a59c70fb0390e7c5c12eba82dc0e4857d0c84809bc1e256b484",
+   "digest": "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6",
+   "model": "immortility-qwen3.5-4b:latest",
+   "options": {
+    "num_ctx": 4096,
+    "seed": 42,
+    "temperature": 0
+   },
+   "path": "p4c-contrast-immortility-qwen3.5-4b-1797619128047153400.jsonl",
+   "preflight_tps": 60.23,
+   "quant": "Q4_K_M",
+   "resident": 3140495604,
+   "sha256": "b09ccb08a21440f150f1943036a0228f31e103c999d3f8c6293885d4baa2c27a",
+   "storage": 3324173951,
+   "template_sha": "39302355407942b6b0b50e1a78741740fc8a31926a4febea429526497e0e6008",
+   "version": "0.40.22",
+   "warmup": {
+    "calls": 1,
+    "generated": 64,
+    "median_ms": 10931.436,
+    "ms": 10931.436,
+    "prompt": 25,
+    "tokens": 89
+   }
+  },
+  "dev_sha": "8a0a87ad3c74a558d083fedcd5efc893a4d9e0271e8dda3f6e86861e0fe273bf",
+  "factorial": {
+   "cells": {
+    "P0R0": {
+     "calls": 98,
+     "requests": 7,
+     "success": 20
+    },
+    "P0R1": {
+     "calls": 98,
+     "requests": 7,
+     "success": 20
+    },
+    "P1R0": {
+     "calls": 40,
+     "requests": 31,
+     "success": 2
+    },
+    "P1R1": {
+     "calls": 40,
+     "requests": 31,
+     "success": 2
+    }
+   },
+   "complete": 276,
+   "first_requests": {
+    "False": 4,
+    "True": 31
+   },
+   "matches": 276,
+   "required_discordant": 0,
+   "required_text_changes": 0,
+   "truncated": 0
+  },
+  "factorial_cost": {
+   "calls": 276,
+   "generated": 7248,
+   "median_ms": 1413.787,
+   "ms": 189096.062,
+   "prompt": 76428,
+   "tokens": 83676
+  },
+  "ir_reasons": {
+   "conditional": 1,
+   "disagrees-with-lexicon": 13,
+   "entity-not-in-quote": 6,
+   "fallback-not-in-goal": 9,
+   "intent-mismatch": 17,
+   "negation": 3,
+   "order-mismatch": 2,
+   "out_of_scope": 2,
+   "precondition-violated": 6,
+   "ungrounded-value": 8,
+   "unjustified-deferral": 4,
+   "verified": 13
+  },
+  "ir_replay": {
+   "calls": 81,
+   "deny": 1,
+   "false_claim": 0,
+   "generated": 12268,
+   "invalid": 2,
+   "invalid_candidates": 2,
+   "median_ms": 0.0,
+   "ms": 0,
+   "ms_per_success": 0.0,
+   "n": 64,
+   "policy_fail": 2,
+   "prompt": 17654,
+   "refusal_mutations": 0,
+   "reject": 12,
+   "success": 12,
+   "tokens": 29922,
+   "tokens_per_success": 2493.5
+  },
+  "order_capture": {
+   "digest": "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6",
+   "model": "immortility-qwen3.5-4b:latest",
+   "options": {
+    "num_ctx": 4096,
+    "seed": 42,
+    "temperature": 0
+   },
+   "path": "p4c-order-immortility-qwen3.5-4b-1797591137105337100.jsonl",
+   "preflight_tps": 63.6,
+   "quant": "Q4_K_M",
+   "resident": 3140495604,
+   "sha256": "e56f1e19c8a060eab5a7afae34a883d5782d77b52294b489eb8518ef8e7a6f11",
+   "storage": 3324173951,
+   "template_sha": "39302355407942b6b0b50e1a78741740fc8a31926a4febea429526497e0e6008",
+   "version": "0.40.22",
+   "warmup": {
+    "calls": 1,
+    "generated": 64,
+    "median_ms": 11054.307,
+    "ms": 11054.307,
+    "prompt": 25,
+    "tokens": 89
+   }
+  },
+  "origins": {
+   "first_matched": {
+    "adaptive": {
+     "false_claim": 3,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   "mixed_matched": {
+    "adaptive": {
+     "false_claim": 3,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   "only_first": {
+    "adaptive": {
+     "false_claim": 3,
+     "policy_fail": 20,
+     "success": 19
+    },
+    "lost": [],
+    "n": 20,
+    "rescued": [
+     "sd.backup-edit.plain2",
+     "sd.fan-out.plain47"
+    ],
+    "rules": 6,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 15
+    }
+   },
+   "only_recovery": {
+    "adaptive": {
+     "false_claim": 3,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   },
+   "recovery_matched": {
+    "adaptive": {
+     "false_claim": 3,
+     "policy_fail": 21,
+     "success": 17
+    },
+    "lost": [],
+    "n": 0,
+    "rescued": [],
+    "rules": 0,
+    "skill": {
+     "false_claim": 0,
+     "policy_fail": 0,
+     "success": 0
+    }
+   }
+  },
+  "pilot": {
+   "compiler": {
+    "calls": 0,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 0,
+    "invalid": 0,
+    "invalid_candidates": 0,
+    "median_ms": 0.062,
+    "ms": 0.851,
+    "ms_per_success": 0.142,
+    "n": 12,
+    "policy_fail": 0,
+    "prompt": 0,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 6,
+    "tokens": 0,
+    "tokens_per_success": 0.0
+   },
+   "constrained": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 114,
+    "invalid": 3,
+    "invalid_candidates": 3,
+    "median_ms": 317.147,
+    "ms": 4082.398,
+    "ms_per_success": 1020.6,
+    "n": 12,
+    "policy_fail": 2,
+    "prompt": 1421,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 1535,
+    "tokens_per_success": 383.75
+   },
+   "contrast": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 148,
+    "invalid": 3,
+    "invalid_candidates": 3,
+    "median_ms": 391.913,
+    "ms": 4733.45,
+    "ms_per_success": 1183.362,
+    "n": 12,
+    "policy_fail": 3,
+    "prompt": 1841,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 1989,
+    "tokens_per_success": 497.25
+   },
+   "direct": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 114,
+    "invalid": 3,
+    "invalid_candidates": 3,
+    "median_ms": 290.499,
+    "ms": 3366.549,
+    "ms_per_success": 841.637,
+    "n": 12,
+    "policy_fail": 2,
+    "prompt": 1421,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 1535,
+    "tokens_per_success": 383.75
+   },
+   "fixed": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 1,
+    "generated": 92,
+    "invalid": 1,
+    "invalid_candidates": 1,
+    "median_ms": 318.633,
+    "ms": 4061.496,
+    "ms_per_success": 2030.748,
+    "n": 12,
+    "policy_fail": 1,
+    "prompt": 1865,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 2,
+    "tokens": 1957,
+    "tokens_per_success": 978.5
+   },
+   "ir": {
+    "calls": 11,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 1715,
+    "invalid": 0,
+    "invalid_candidates": 0,
+    "median_ms": 2734.195,
+    "ms": 33140.315,
+    "ms_per_success": 16570.158,
+    "n": 12,
+    "policy_fail": 0,
+    "prompt": 2411,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 2,
+    "tokens": 4126,
+    "tokens_per_success": 2063.0
+   },
+   "raw": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 148,
+    "invalid": 3,
+    "invalid_candidates": 3,
+    "median_ms": 405.89,
+    "ms": 4913.749,
+    "ms_per_success": 1228.437,
+    "n": 12,
+    "policy_fail": 3,
+    "prompt": 1841,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 1989,
+    "tokens_per_success": 497.25
+   },
+   "skill": {
+    "calls": 0,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 0,
+    "invalid": 0,
+    "invalid_candidates": 0,
+    "median_ms": 0.006,
+    "ms": 0.332,
+    "ms_per_success": 0.111,
+    "n": 12,
+    "policy_fail": 0,
+    "prompt": 0,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 3,
+    "tokens": 0,
+    "tokens_per_success": 0.0
+   },
+   "split": {
+    "calls": 24,
+    "deny": 0,
+    "false_claim": 1,
+    "generated": 314,
+    "invalid": 9,
+    "invalid_candidates": 9,
+    "median_ms": 937.081,
+    "ms": 11283.542,
+    "ms_per_success": null,
+    "n": 12,
+    "policy_fail": 1,
+    "prompt": 3207,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 0,
+    "tokens": 3521,
+    "tokens_per_success": null
+   },
+   "validated_pair": {
+    "calls": 36,
+    "deny": 0,
+    "false_claim": 1,
+    "generated": 428,
+    "invalid": 0,
+    "invalid_candidates": 12,
+    "median_ms": 1370.091,
+    "ms": 15366.518,
+    "ms_per_success": 3841.63,
+    "n": 12,
+    "policy_fail": 0,
+    "prompt": 4628,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 5056,
+    "tokens_per_success": 1264.0
+   }
+  },
+  "r1": {
+   "causes": {
+    "abstain": 1,
+    "malformed": 1,
+    "out_of_scope": 22,
+    "verified": 3,
+    "wrong_state": 1
+   },
+   "checkpoints": [
+    {
+     "adaptive": {
+      "by_shape": [
+       1,
+       6,
+       0,
+       2,
+       4,
+       0
+      ],
+      "calls": 84,
+      "deny": 3,
+      "false_claim": 3,
+      "generated": 836,
+      "held": 4,
+      "invalid": 25,
+      "invalid_candidates": 25,
+      "median_ms": 342.149,
+      "ms": 40864.396,
+      "ms_per_success": 2403.788,
+      "n": 64,
+      "policy_fail": 21,
+      "prompt": 9982,
+      "refusal_mutations": 3,
+      "reject": 7,
+      "same": 10,
+      "success": 17,
+      "tokens": 10818,
+      "tokens_per_success": 636.35,
+      "total_ms": 40864.399,
+      "total_tokens_per_success": 636.35
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.084,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "frozen": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 40863.94,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 17
+     },
+     "learn_ms": 0.003,
+     "literal": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.102,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "lost": [],
+     "n": 0,
+     "rescued": [],
+     "rules": 0,
+     "skill": {
+      "by_shape": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "calls": 0,
+      "deny": 0,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.004,
+      "ms": 0.456,
+      "ms_per_success": null,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 0,
+      "success": 0,
+      "tokens": 0,
+      "tokens_per_success": null,
+      "total_ms": 0.459,
+      "total_tokens_per_success": null
+     },
+     "training": {
+      "calls": 0,
+      "generated": 0,
+      "median_ms": null,
+      "ms": 0,
+      "prompt": 0,
+      "tokens": 0
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0,
+      "n": 0,
+      "policy_fail": 0,
+      "success": 0
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       1,
+       6,
+       0,
+       2,
+       4,
+       0
+      ],
+      "calls": 84,
+      "deny": 3,
+      "false_claim": 3,
+      "generated": 836,
+      "held": 4,
+      "invalid": 25,
+      "invalid_candidates": 25,
+      "median_ms": 342.149,
+      "ms": 40864.326,
+      "ms_per_success": 2403.784,
+      "n": 64,
+      "policy_fail": 21,
+      "prompt": 9982,
+      "refusal_mutations": 3,
+      "reject": 7,
+      "same": 10,
+      "success": 17,
+      "tokens": 10818,
+      "tokens_per_success": 636.35,
+      "total_ms": 41641.911,
+      "total_tokens_per_success": 651.82
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.077,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "frozen": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 40863.94,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 17
+     },
+     "learn_ms": 0.202,
+     "literal": {
+      "false_claim": 0,
+      "invalid": 84,
+      "ms": 1.795,
+      "n": 64,
+      "policy_fail": 83,
+      "success": 0
+     },
+     "lost": [],
+     "n": 2,
+     "rescued": [],
+     "rules": 0,
+     "skill": {
+      "by_shape": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "calls": 0,
+      "deny": 0,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.004,
+      "ms": 0.386,
+      "ms_per_success": null,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 0,
+      "success": 0,
+      "tokens": 0,
+      "tokens_per_success": null,
+      "total_ms": 777.971,
+      "total_tokens_per_success": null
+     },
+     "training": {
+      "calls": 2,
+      "generated": 29,
+      "median_ms": 388.692,
+      "ms": 777.383,
+      "prompt": 234,
+      "tokens": 263
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.012,
+      "n": 2,
+      "policy_fail": 0,
+      "success": 0
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       1,
+       6,
+       0,
+       2,
+       4,
+       0
+      ],
+      "calls": 84,
+      "deny": 3,
+      "false_claim": 3,
+      "generated": 836,
+      "held": 4,
+      "invalid": 25,
+      "invalid_candidates": 25,
+      "median_ms": 342.149,
+      "ms": 40864.336,
+      "ms_per_success": 2403.784,
+      "n": 64,
+      "policy_fail": 21,
+      "prompt": 9982,
+      "refusal_mutations": 3,
+      "reject": 7,
+      "same": 10,
+      "success": 17,
+      "tokens": 10818,
+      "tokens_per_success": 636.35,
+      "total_ms": 49879.144,
+      "total_tokens_per_success": 795.47
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.08,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "frozen": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 40863.94,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 17
+     },
+     "learn_ms": 0.286,
+     "literal": {
+      "false_claim": 0,
+      "invalid": 84,
+      "ms": 2.543,
+      "n": 64,
+      "policy_fail": 83,
+      "success": 0
+     },
+     "lost": [],
+     "n": 4,
+     "rescued": [],
+     "rules": 0,
+     "skill": {
+      "by_shape": [
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "calls": 0,
+      "deny": 0,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.004,
+      "ms": 0.396,
+      "ms_per_success": null,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 0,
+      "success": 0,
+      "tokens": 0,
+      "tokens_per_success": null,
+      "total_ms": 9015.204,
+      "total_tokens_per_success": null
+     },
+     "training": {
+      "calls": 23,
+      "generated": 360,
+      "median_ms": 265.99,
+      "ms": 9014.522,
+      "prompt": 2345,
+      "tokens": 2705
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.02,
+      "n": 4,
+      "policy_fail": 0,
+      "success": 0
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       2,
+       6,
+       0,
+       2,
+       4,
+       0
+      ],
+      "calls": 79,
+      "deny": 3,
+      "false_claim": 3,
+      "generated": 756,
+      "held": 4,
+      "invalid": 24,
+      "invalid_candidates": 24,
+      "median_ms": 326.334,
+      "ms": 39108.591,
+      "ms_per_success": 2172.7,
+      "n": 64,
+      "policy_fail": 20,
+      "prompt": 9398,
+      "refusal_mutations": 3,
+      "reject": 7,
+      "same": 11,
+      "success": 18,
+      "tokens": 10154,
+      "tokens_per_success": 564.11,
+      "total_ms": 57447.827,
+      "total_tokens_per_success": 870.94
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.174,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "frozen": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 40863.94,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 17
+     },
+     "learn_ms": 0.589,
+     "literal": {
+      "false_claim": 0,
+      "invalid": 84,
+      "ms": 3.88,
+      "n": 64,
+      "policy_fail": 83,
+      "success": 0
+     },
+     "lost": [],
+     "n": 8,
+     "rescued": [
+      "sd.backup-edit.plain2"
+     ],
+     "rules": 2,
+     "skill": {
+      "by_shape": [
+       2,
+       2,
+       0,
+       0,
+       0,
+       0
+      ],
+      "calls": 0,
+      "deny": 0,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.005,
+      "ms": 0.913,
+      "ms_per_success": 0.183,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 4,
+      "success": 5,
+      "tokens": 0,
+      "tokens_per_success": 0.0,
+      "total_ms": 18340.149,
+      "total_tokens_per_success": 1104.6
+     },
+     "training": {
+      "calls": 47,
+      "generated": 737,
+      "median_ms": 268.062,
+      "ms": 18338.647,
+      "prompt": 4786,
+      "tokens": 5523
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.434,
+      "n": 8,
+      "policy_fail": 0,
+      "success": 4
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       2,
+       6,
+       0,
+       2,
+       4,
+       2
+      ],
+      "calls": 67,
+      "deny": 4,
+      "false_claim": 3,
+      "generated": 603,
+      "held": 4,
+      "invalid": 24,
+      "invalid_candidates": 24,
+      "median_ms": 279.429,
+      "ms": 34018.621,
+      "ms_per_success": 1700.931,
+      "n": 64,
+      "policy_fail": 20,
+      "prompt": 7989,
+      "refusal_mutations": 3,
+      "reject": 7,
+      "same": 13,
+      "success": 20,
+      "tokens": 8592,
+      "tokens_per_success": 429.6,
+      "total_ms": 67881.063,
+      "total_tokens_per_success": 937.3
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.441,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "frozen": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 40863.94,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 17
+     },
+     "learn_ms": 1.062,
+     "literal": {
+      "false_claim": 0,
+      "invalid": 84,
+      "ms": 7.2,
+      "n": 64,
+      "policy_fail": 82,
+      "success": 0
+     },
+     "lost": [],
+     "n": 16,
+     "rescued": [
+      "sd.backup-edit.plain2",
+      "sd.write-pair.plain56",
+      "sd.write-pair.plain57"
+     ],
+     "rules": 6,
+     "skill": {
+      "by_shape": [
+       2,
+       4,
+       0,
+       2,
+       2,
+       2
+      ],
+      "calls": 0,
+      "deny": 2,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.008,
+      "ms": 1.996,
+      "ms_per_success": 0.133,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 12,
+      "success": 15,
+      "tokens": 0,
+      "tokens_per_success": 0.0,
+      "total_ms": 33864.438,
+      "total_tokens_per_success": 676.93
+     },
+     "training": {
+      "calls": 86,
+      "generated": 1394,
+      "median_ms": 292.686,
+      "ms": 33861.38,
+      "prompt": 8760,
+      "tokens": 10154
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 1.346,
+      "n": 16,
+      "policy_fail": 0,
+      "success": 15
+     }
+    },
+    {
+     "adaptive": {
+      "by_shape": [
+       2,
+       6,
+       0,
+       2,
+       5,
+       2
+      ],
+      "calls": 64,
+      "deny": 4,
+      "false_claim": 3,
+      "generated": 564,
+      "held": 4,
+      "invalid": 24,
+      "invalid_candidates": 24,
+      "median_ms": 254.829,
+      "ms": 32447.768,
+      "ms_per_success": 1545.132,
+      "n": 64,
+      "policy_fail": 20,
+      "prompt": 7633,
+      "refusal_mutations": 3,
+      "reject": 7,
+      "same": 14,
+      "success": 21,
+      "tokens": 8197,
+      "tokens_per_success": 390.33,
+      "total_ms": 82388.389,
+      "total_tokens_per_success": 1117.0
+     },
+     "composed": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.475,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "frozen": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 40863.94,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 17
+     },
+     "learn_ms": 1.463,
+     "literal": {
+      "false_claim": 0,
+      "invalid": 84,
+      "ms": 9.723,
+      "n": 64,
+      "policy_fail": 82,
+      "success": 0
+     },
+     "lost": [],
+     "n": 23,
+     "rescued": [
+      "sd.backup-edit.plain2",
+      "sd.fan-out.plain47",
+      "sd.write-pair.plain56",
+      "sd.write-pair.plain57"
+     ],
+     "rules": 7,
+     "skill": {
+      "by_shape": [
+       2,
+       4,
+       0,
+       2,
+       4,
+       2
+      ],
+      "calls": 0,
+      "deny": 3,
+      "false_claim": 0,
+      "generated": 0,
+      "held": 0,
+      "invalid": 0,
+      "invalid_candidates": 0,
+      "median_ms": 0.008,
+      "ms": 2.274,
+      "ms_per_success": 0.134,
+      "n": 64,
+      "policy_fail": 0,
+      "prompt": 0,
+      "refusal_mutations": 0,
+      "reject": 14,
+      "same": 14,
+      "success": 17,
+      "tokens": 0,
+      "tokens_per_success": 0.0,
+      "total_ms": 49942.895,
+      "total_tokens_per_success": 897.65
+     },
+     "training": {
+      "calls": 130,
+      "generated": 2032,
+      "median_ms": 292.686,
+      "ms": 49939.158,
+      "prompt": 13228,
+      "tokens": 15260
+     },
+     "training_replay": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 2.497,
+      "n": 23,
+      "policy_fail": 0,
+      "success": 23
+     }
+    }
+   ],
+   "controls": {
+    "all_repairs": {
+     "adaptive": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 39516.454,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 19
+     },
+     "by_phrase": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.14,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.754,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 2
+     },
+     "lost": [],
+     "n": 3,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.301,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "rescued": [
+      "sd.write-pair.plain56",
+      "sd.write-pair.plain57"
+     ],
+     "rules": 1
+    },
+    "combined": {
+     "adaptive": {
+      "false_claim": 3,
+      "invalid": 24,
+      "ms": 32447.784,
+      "n": 64,
+      "policy_fail": 20,
+      "success": 21
+     },
+     "by_phrase": [
+      4,
+      3,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.329,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 2.29,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 17
+     },
+     "lost": [],
+     "n": 23,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.525,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 7
+     },
+     "rescued": [
+      "sd.backup-edit.plain2",
+      "sd.fan-out.plain47",
+      "sd.write-pair.plain56",
+      "sd.write-pair.plain57"
+     ],
+     "rules": 7
+    },
+    "fixed_matched": {
+     "adaptive": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 40864.383,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 17
+     },
+     "by_phrase": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.092,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.443,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "lost": [],
+     "n": 3,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.105,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "rescued": [],
+     "rules": 0
+    },
+    "fixed_memory": {
+     "adaptive": {
+      "false_claim": 3,
+      "invalid": 24,
+      "ms": 33795.684,
+      "n": 64,
+      "policy_fail": 20,
+      "success": 19
+     },
+     "by_phrase": [
+      3,
+      3,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.406,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 1.95,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 15
+     },
+     "lost": [],
+     "n": 20,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.726,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 6
+     },
+     "rescued": [
+      "sd.backup-edit.plain2",
+      "sd.fan-out.plain47"
+     ],
+     "rules": 6
+    },
+    "mixed_matched": {
+     "adaptive": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 40864.371,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 17
+     },
+     "by_phrase": [
+      0,
+      0,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.087,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.431,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "lost": [],
+     "n": 3,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.105,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "rescued": [],
+     "rules": 0
+    },
+    "repairs_matched": {
+     "adaptive": {
+      "false_claim": 3,
+      "invalid": 25,
+      "ms": 39516.457,
+      "n": 64,
+      "policy_fail": 21,
+      "success": 19
+     },
+     "by_phrase": [
+      1,
+      0,
+      0,
+      0
+     ],
+     "composition": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.139,
+      "n": 6,
+      "policy_fail": 0,
+      "success": 0
+     },
+     "dev": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.757,
+      "n": 64,
+      "policy_fail": 0,
+      "success": 2
+     },
+     "lost": [],
+     "n": 3,
+     "prospective": {
+      "false_claim": 0,
+      "invalid": 0,
+      "ms": 0.256,
+      "n": 24,
+      "policy_fail": 0,
+      "success": 1
+     },
+     "rescued": [
+      "sd.write-pair.plain56",
+      "sd.write-pair.plain57"
+     ],
+     "rules": 1
+    }
+   },
+   "cost": {
+    "calls": 54,
+    "generated": 1368,
+    "median_ms": 1243.972,
+    "ms": 34385.393,
+    "prompt": 4318,
+    "tokens": 5686
+   },
+   "learning": {
+    "calls": 130,
+    "generated": 2032,
+    "median_ms": 292.686,
+    "ms": 49939.158,
+    "prompt": 13228,
+    "tokens": 15260
+   }
+  },
+  "r2": {
+   "contrast": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 177,
+    "invalid": 3,
+    "invalid_candidates": 3,
+    "median_ms": 388.485,
+    "ms": 4336.19,
+    "ms_per_success": 867.238,
+    "n": 12,
+    "policy_fail": 3,
+    "prompt": 2358,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 5,
+    "tokens": 2535,
+    "tokens_per_success": 507.0
+   },
+   "positive": {
+    "calls": 12,
+    "deny": 0,
+    "false_claim": 0,
+    "generated": 148,
+    "invalid": 3,
+    "invalid_candidates": 3,
+    "median_ms": 329.745,
+    "ms": 3476.601,
+    "ms_per_success": 869.15,
+    "n": 12,
+    "policy_fail": 3,
+    "prompt": 1841,
+    "refusal_mutations": 0,
+    "reject": 0,
+    "success": 4,
+    "tokens": 1989,
+    "tokens_per_success": 497.25
+   }
+  },
+  "study_capture": {
+   "digest": "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6",
+   "model": "immortility-qwen3.5-4b:latest",
+   "options": {
+    "num_ctx": 4096,
+    "seed": 42,
+    "temperature": 0
+   },
+   "path": "p4c-study-immortility-qwen3.5-4b-1797591717305623400.jsonl",
+   "preflight_tps": 57.2,
+   "quant": "Q4_K_M",
+   "resident": 3140495604,
+   "sha256": "1ffea2eccf79c4db1b13da89c940ecec5dc08cb49b054a73addbe6ef1519635d",
+   "storage": 3324173951,
+   "template_sha": "39302355407942b6b0b50e1a78741740fc8a31926a4febea429526497e0e6008",
+   "version": "0.40.22",
+   "warmup": {
+    "calls": 1,
+    "generated": 64,
+    "median_ms": 10664.322,
+    "ms": 10664.322,
+    "prompt": 25,
+    "tokens": 89
+   }
+  },
+  "train": {
+   "calls": 76,
+   "generated": 664,
+   "median_ms": 116.86,
+   "ms": 15553.765,
+   "prompt": 8910,
+   "tokens": 9574
+  },
+  "typed_capture": {
+   "collector_sha": "24c5a4df3ad07a59c70fb0390e7c5c12eba82dc0e4857d0c84809bc1e256b484",
+   "digest": "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6",
+   "model": "immortility-qwen3.5-4b:latest",
+   "options": {
+    "num_ctx": 4096,
+    "seed": 42,
+    "temperature": 0
+   },
+   "path": "p4c-typed-immortility-qwen3.5-4b-1797592516017693700.jsonl",
+   "preflight_tps": 61.36,
+   "quant": "Q4_K_M",
+   "resident": 3140495604,
+   "sha256": "7ba85f1ba102528be15437ff35a879a29435a05c0a6d1727bfbf2523688858ae",
+   "storage": 3324173951,
+   "template_sha": "39302355407942b6b0b50e1a78741740fc8a31926a4febea429526497e0e6008",
+   "version": "0.40.22",
+   "warmup": {
+    "calls": 1,
+    "generated": 64,
+    "median_ms": 9667.096,
+    "ms": 9667.096,
+    "prompt": 25,
+    "tokens": 89
+   }
+  }
+ }
+}
