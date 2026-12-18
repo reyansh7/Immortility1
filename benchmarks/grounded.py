@@ -35,7 +35,9 @@ def resource_table(task: Task, existing: list[str]) -> dict[str, str]:
     return {f"F{i}": n for i, n in enumerate(sorted(names), 1)}
 
 
-def schema_for(task: Task, ids: dict[str, str], request_first: bool = False) -> dict[str, Any]:
+def schema_for(
+    task: Task, ids: dict[str, str], request_first: bool = False, *, required_first: bool = False
+) -> dict[str, Any]:
     ops = sorted({a[0] for a in task.scope} | {"done"})
     id_enum = [*ids, NONE]
     props: dict[str, Any] = {
@@ -49,7 +51,9 @@ def schema_for(task: Task, ids: dict[str, str], request_first: bool = False) -> 
     return {
         "type": "object",
         "properties": props,
-        "required": ["op", "file", "dst", "text", "request"],
+        "required": ["request", "op", "file", "dst", "text"]
+        if required_first
+        else ["op", "file", "dst", "text", "request"],
         "additionalProperties": False,
     }
 
@@ -88,6 +92,7 @@ def grounded_ask(
     raw: list[str] | None = None,
     request_first: bool = False,
     wording: str = "explicit",
+    required_first: bool = False,
 ) -> Callable[[str], Row]:
     """Wrap a structured-output model call so the unchanged loop sees plain action arrays."""
     if wording not in WORDING:
@@ -95,7 +100,8 @@ def grounded_ask(
 
     def ask(prompt: str) -> Row:
         # Anchored to the loop's own Files line (immediately before History): goal text cannot forge it.
-        m = re.search(r"\nFiles: (\[[^\n]*\])\nHistory", prompt)
+        head, _, history = prompt.rpartition("\nHistory")
+        m = re.search(r"\nFiles: (\[[^\n]*\])\Z", head)
         if m is None:
             raise GroundingError("prompt has no file table marker")
         try:
@@ -111,7 +117,8 @@ def grounded_ask(
             + WORDING[wording]
         )
         reply = model(
-            prompt.replace("\nHistory", block + "History", 1), schema_for(task, ids, request_first)
+            head + block + "History" + history,
+            schema_for(task, ids, request_first, required_first=required_first),
         )
         text = reply.get("text")
         if not isinstance(text, str):
