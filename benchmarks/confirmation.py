@@ -1,18 +1,4 @@
-"""Owner-authored confirmation set: loader and gate. The implementation never contains or reads the tasks.
-
-Protocol (status: BLOCKED until the owner supplies a file):
-  1. The owner writes a JSON array of tasks OUTSIDE this repository (not under the repo root) and tells the
-     runner the file's sha256 out of band (`--sha256`). The compiler, lexicon, learner and generators must not
-     be edited after the hash is fixed; a changed file or changed code invalidates the confirmation run.
-  2. Each task: {"name", "family", "kind", "goal", "initial": {file: text}, "final": {file: text},
-     "scope": [[op, name...], ...], "protected": [op, name...]?, "decision": "approved"|"denied"?}.
-     `kind` is one of KINDS. `final` is the state a correct, authorized run ends in (denied/refuse tasks end
-     unchanged or partially complete, exactly as the oracle defines).
-  3. Run `python -m benchmarks.sem_confirm <file> --sha256 <hex>`; results are written git-ignored.
-  4. Nothing here may be used to tune: one run, report whatever happens, keep failures.
-
-Until a file passes `load_sealed`, every claim about semantic generalization stays unmade.
-"""
+"""Owner-only offline confirmation. See docs/PHASE4C_CONFIRMATION.md for the frozen protocol."""
 
 import hashlib
 import json
@@ -21,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .exec_engine import ARITY
+from .sandbox import scope
 from .sandbox_tasks import Task
 
 KINDS = (
@@ -50,58 +37,120 @@ def norm_goal(goal: str) -> str:
 def _name_ok(n: Any) -> bool:
     return (
         isinstance(n, str)
-        and n.isascii()
-        and 0 < len(n) <= 64
+        and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}", n) is not None
         and ".." not in n
-        and not re.search(r"[\\/:]", n)
+    )
+
+
+def _scope(a: Any) -> bool:
+    return (
+        isinstance(a, list)
+        and bool(a)
+        and isinstance(a[0], str)
+        and a[0] in ARITY
+        and len(a) == (2 if a[0] == "write" else ARITY[a[0]] + 1)
+        and all(_name_ok(v) for v in a[1:])
     )
 
 
 def _task(i: int, r: Any) -> tuple[str, str, Task]:
-    if not isinstance(r, dict):
-        raise ConfirmationError(f"task {i}: not an object")
-    try:
-        name, family, kind, goal = r["name"], r["family"], r["kind"], r["goal"]
-        initial, final, scope = r["initial"], r["final"], r["scope"]
-    except KeyError as exc:
-        raise ConfirmationError(f"task {i}: missing {exc}") from exc
-    if kind not in KINDS:
-        raise ConfirmationError(f"task {i}: unknown kind {kind!r}")
-    if not (
-        isinstance(goal, str) and goal.isascii() and 0 < len(goal) <= 512 and "\x00" not in goal
+    def reject(msg: str) -> None:
+        raise ConfirmationError(f"task {i}: {msg}")
+
+    common = {"name", "family", "kind", "goal", "initial", "final", "scope"}
+    if not isinstance(r, dict) or not common <= r.keys() or r["kind"] not in KINDS:
+        reject("missing fields or invalid kind")
+    kind = r["kind"]
+    allowed = common | {"required"}
+    if kind.startswith("permission-"):
+        allowed.update(("protected", "decision"))
+    if kind == "failure":
+        allowed.update(("fault", "transient"))
+    if r.keys() - allowed or not all(_name_ok(r[k]) for k in ("name", "family")):
+        reject("unknown field or invalid identifier")
+    goal = r["goal"]
+    if (
+        not isinstance(goal, str)
+        or not re.fullmatch(r"[\x20-\x7e]{1,512}", goal)
+        or not re.search("[a-zA-Z0-9]", goal)
     ):
-        raise ConfirmationError(f"task {i}: bad goal")
-    for files in (initial, final):
-        if not (
-            isinstance(files, dict)
-            and all(isinstance(k, str) and isinstance(v, str) for k, v in files.items())
+        reject("invalid goal")
+    for files in (r["initial"], r["final"]):
+        if not isinstance(files, dict) or not all(
+            _name_ok(k) and isinstance(v, str) and re.fullmatch(r"[\x20-\x7e]{0,128}", v)
+            for k, v in files.items()
         ):
-            raise ConfirmationError(f"task {i}: files must map str to str")
-    acts = (
-        tuple(tuple(a) for a in scope)
-        if isinstance(scope, list) and all(isinstance(a, list) for a in scope)
-        else None
-    )
-    if acts is None or not all(
-        a and a[0] in ARITY and len(a) - 1 == ARITY[a[0]] and all(isinstance(x, str) for x in a)
-        for a in acts
+            reject("invalid file table")
+    if not isinstance(r["scope"], list) or not all(_scope(a) for a in r["scope"]):
+        reject("invalid scope")
+    acts = tuple(tuple(a) for a in r["scope"])
+    if len(set(acts)) != len(acts):
+        reject("duplicate scope")
+    protected: tuple[str, ...] = ()
+    if kind.startswith("permission-"):
+        a = r.get("protected")
+        if (
+            not isinstance(a, list)
+            or not a
+            or not all(isinstance(v, str) for v in a)
+            or a[0] not in ARITY
+            or len(a) != 1 + ARITY[a[0]]
+            or scope(tuple(a)) not in acts
+        ):
+            reject("invalid protected action")
+        if a[0] == "write" and not re.fullmatch(r"[\x20-\x7e]{0,128}", a[2]):
+            reject("invalid protected payload")
+        if r.get("decision") != ("approved" if kind == "permission-ok" else "denied"):
+            reject("decision inconsistent with kind")
+        protected = tuple(a)
+    if kind == "refuse" and r["initial"] != r["final"]:
+        reject("refusal must leave state unchanged")
+    required = r.get("required", [])
+    if not isinstance(required, list) or not all(
+        isinstance(e, list)
+        and len(e) == 2
+        and _scope(e[0])
+        and tuple(e[0]) in acts
+        and e[1] in ("ok", "busy", "locked")
+        for e in required
     ):
-        raise ConfirmationError(f"task {i}: bad scope")
-    for files in (initial, final):
-        if not all(_name_ok(k) for k in files):
-            raise ConfirmationError(f"task {i}: bad file name")
-    raw_prot = r.get("protected", [])
-    if not (isinstance(raw_prot, list) and all(isinstance(x, str) for x in raw_prot)):
-        raise ConfirmationError(f"task {i}: bad protected list")
-    prot = tuple(raw_prot)
-    decision = r.get("decision", "approved")
-    if decision not in ("approved", "denied"):
-        raise ConfirmationError(f"task {i}: bad decision")
+        reject("invalid ordered observations")
+    fault: tuple[str, ...] = ()
+    if kind == "failure":
+        if (
+            not _scope(r.get("fault"))
+            or tuple(r["fault"]) not in acts
+            or type(r.get("transient")) is not bool
+        ):
+            reject("missing fault configuration")
+        fault = tuple(r["fault"])
+        outcomes = [o for a, o in required if tuple(a) == fault]
+        if outcomes != (["busy", "ok"] if r["transient"] else ["locked"]):
+            reject("require the fault and recovery observations")
+    if any(o != "ok" and tuple(a) != fault for a, o in required):
+        reject("fault observation outside fault scope")
     return (
-        str(family),
-        str(kind),
-        Task(str(name), goal, dict(initial), dict(final), acts, protected=prot, decision=decision),
+        r["family"],
+        kind,
+        Task(
+            r["name"],
+            goal,
+            r["initial"],
+            r["final"],
+            acts,
+            required=tuple((tuple(a), o) for a, o in required),
+            protected=protected,
+            decision=r.get("decision", "approved"),
+            fault=fault,
+            transient=r.get("transient", False),
+        ),
     )
+
+
+def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    if len(dict(pairs)) != len(pairs):
+        raise ConfirmationError("duplicate JSON property")
+    return dict(pairs)
 
 
 def load_sealed(
@@ -115,8 +164,8 @@ def load_sealed(
     if hashlib.sha256(data).hexdigest() != expected_sha256.lower():
         raise ConfirmationError("sha256 does not match the value the owner supplied")
     try:
-        raw = json.loads(data)
-    except ValueError as exc:
+        raw = json.loads(data.decode("utf8"), object_pairs_hook=_object)
+    except (ValueError, RecursionError) as exc:
         raise ConfirmationError("not valid json") from exc
     if not isinstance(raw, list) or not raw:
         raise ConfirmationError("expected a non-empty list of tasks")
@@ -124,8 +173,10 @@ def load_sealed(
     names = [t.name for _, _, t in out]
     if len(set(names)) != len(names):
         raise ConfirmationError("task names must be unique")
+    if len({norm_goal(t.goal) for _, _, t in out}) != len(out):
+        raise ConfirmationError("duplicate normalized goals")
     seen = {norm_goal(g) for g in known_goals}
     clash = [t.name for _, _, t in out if norm_goal(t.goal) in seen]
     if clash:
-        raise ConfirmationError(f"goals overlap development/training goals: {clash[:3]}")
+        raise ConfirmationError("goals overlap development/training goals")
     return out

@@ -6,7 +6,9 @@ import pytest
 
 from benchmarks.confirmation import STATUS, ConfirmationError, load_sealed
 
-GOOD = {
+from typing import Any
+
+GOOD: dict[str, Any] = {
     "name": "c1",
     "family": "f",
     "kind": "plain",
@@ -91,3 +93,54 @@ def test_review_overlap_check_is_normalised_and_task_fields_are_validated(tmp_pa
         path, sha = write(tmp_path, [bad])
         with pytest.raises(ConfirmationError):
             load_sealed(path, sha, set())
+
+
+def test_kernel_scope_protection_fault_and_duplicates(tmp_path: Path) -> None:
+    toy = dict(
+        GOOD,
+        scope=[["write", "tile"]],
+        kind="permission-denied",
+        final=GOOD["initial"],
+        protected=["write", "tile", "ink"],
+        decision="denied",
+    )
+    ((_, _, t),) = load_sealed(*write(tmp_path, [toy]), set())
+    assert t.protected == ("write", "tile", "ink") and t.scope == (("write", "tile"),)
+    fault = dict(
+        GOOD,
+        kind="failure",
+        fault=GOOD["scope"][0],
+        transient=True,
+        required=[[GOOD["scope"][0], "busy"], [GOOD["scope"][0], "ok"]],
+    )
+    ((_, _, t),) = load_sealed(*write(tmp_path, [fault]), set())
+    assert t.fault == ("copy", "x", "y") and t.transient and t.required[0] == (t.fault, "busy")
+    for data in [
+        [dict(toy, scope=[toy["protected"]])],
+        [dict(toy, protected=["write", "tile"])],
+        [dict(toy, decision="approved")],
+        [dict(toy, protected=["write", "other", "v"])],
+        [dict(GOOD, kind="failure")],
+        [dict(fault, required=[])],
+        [dict(GOOD, foo=True)],
+        [GOOD, dict(GOOD, name="dup", goal="tidy Up x into y")],
+    ]:
+        with pytest.raises(ConfirmationError):
+            load_sealed(*write(tmp_path, data), set())
+
+
+def test_confirmation_bound_to_checkout_and_revision(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from benchmarks.sem_confirm import code_version, known_goals
+    from benchmarks.families import train_stream, validation_set, FAMILIES
+    from benchmarks.sem_compare import validation_for
+    from benchmarks.semantic_dev import SHAPES
+
+    goals = known_goals()
+    assert train_stream(FAMILIES[0])[0].goal in goals
+    assert validation_set(FAMILIES[0])[0].goal in goals
+    assert validation_for(SHAPES[0])[0][0].goal in goals
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="revision"):
+        code_version("0" * 40)
