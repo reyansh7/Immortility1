@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import time
+from pathlib import Path
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -63,7 +64,12 @@ class Session:
         if fmt:
             request["format"] = fmt
         start = time.perf_counter()
-        j = self.client.post("/api/chat", json=request).raise_for_status().json()
+        pending: Row = dict(request_sha=sha(request), prompt_tokens=None, completion_tokens=None)
+        self.calls.append(pending)
+        try:
+            j = self.client.post("/api/chat", json=request).raise_for_status().json()
+        finally:
+            pending["ms"] = round(1000 * (time.perf_counter() - start), 3)
         ms = round((time.perf_counter() - start) * 1000, 3)
         if (
             j.get("model") != self.name
@@ -82,7 +88,7 @@ class Session:
             decode_ns=j["eval_duration"],
             load_ns=j["load_duration"],
         )
-        self.calls.append(row)
+        self.calls[-1] = row
         return row
 
     def placement(self) -> Row:
@@ -159,11 +165,35 @@ def run(label: str, name: str, experiment: Callable[[Session], Iterator[Row]]) -
     path = RESULTS / f"p4c-{label}-{name.split(':')[0]}-{time.time_ns()}.jsonl"
     print(path.name, flush=True)
     with local(name) as (s, meta), path.open("x", encoding="utf8") as out:
+        meta["collector_sha"] = sha(
+            [
+                Path(__file__).with_name(f).read_text(encoding="utf8")
+                for f in (
+                    "p4c_live.py",
+                    "p4c_study.py",
+                    "semantic.py",
+                    "grounded.py",
+                    "semantic_dev.py",
+                    "sandbox.py",
+                    "sandbox_tasks.py",
+                )
+            ]
+        )
         print(json.dumps(dict(meta=meta)), file=out, flush=True)
-        for i, row in enumerate(experiment(s), 1):
-            print(json.dumps(row), file=out, flush=True)
-            if i % 40 == 0:
-                print(i, flush=True)
+        i = 0
+        try:
+            for i, row in enumerate(experiment(s), 1):
+                print(json.dumps(row), file=out, flush=True)
+                s.calls.clear()
+                if i % 40 == 0:
+                    print(i, flush=True)
+            s.placement()
+        except (Exception, KeyboardInterrupt) as exc:
+            print(
+                json.dumps(dict(error_type=type(exc).__name__, api=s.calls)), file=out, flush=True
+            )
+            raise
+        print(json.dumps(dict(end=i)), file=out, flush=True)
 
 
 if __name__ == "__main__":

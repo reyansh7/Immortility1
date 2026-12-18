@@ -10,6 +10,7 @@ import random
 import re
 from collections.abc import Iterator
 from typing import NamedTuple
+from dataclasses import replace
 
 from .confirmation import norm_goal
 from .exec_engine import ARITY, PlanError, Step, validate
@@ -17,7 +18,7 @@ from .exp_learning import run_steps
 from .grounded import grounded_ask
 from .live import Row
 from .p4c_live import PINS, Session, record, run
-from .sandbox import parse, run_task
+from .sandbox import apply, parse, run_task
 from .sandbox_tasks import Task
 from .semantic import model_ir, plan_ir
 from .semantic_dev import SHAPES, _task, dev_set
@@ -92,6 +93,18 @@ def induce(memory: list[Experience]) -> list[Rule]:
     return [r for r, v in support.items() if len(v) >= 2]
 
 
+def feasible(t: Task, steps: Plan) -> bool:
+    """Preflight a proposal on synthetic state, with no terminal oracle or approval lookup."""
+    if not steps:
+        return False
+    try:
+        validate(steps, t.scope)
+    except PlanError:
+        return False
+    files = t.initial.copy()
+    return all(apply(s.action, files) == "ok" for s in steps)
+
+
 def apply_rule(t: Task, rules: list[Rule]) -> Plan | None:
     tokens = WORD.findall(t.goal)
     found: set[Plan] = set()
@@ -107,11 +120,28 @@ def apply_rule(t: Task, rules: list[Rule]) -> Plan | None:
             continue
         try:
             plan = decode(json.dumps([[op, *(tokens[i] for i in args)] for op, args in ops]))
-            validate(plan, t.scope)
-        except (PlanError, ValueError):
-            continue
+        except ValueError:
+            return None
         found.add(plan)
-    return found.pop() if len(found) == 1 else None
+    if len(found) != 1:
+        return None
+    candidate = found.pop()
+    return candidate if feasible(t, candidate) else None
+
+
+def compose(t: Task, rules: list[Rule]) -> Plan | None:
+    """Diagnostic only. Recombine complete sentence rules on scratch state, then validate together."""
+    files = t.initial.copy()
+    plan: list[tuple[str, ...]] = []
+    for phrase in re.split(r"(?<=\.)\s+", t.goal):
+        part = apply_rule(replace(t, goal=phrase, initial=files), rules)
+        if not part or len(plan) + len(part) > 6:
+            return None
+        for st in part:
+            if apply(st.action, files) != "ok":
+                return None
+            plan.append(st.action)
+    return decode(json.dumps(plan))
 
 
 def stream() -> Iterator[Task]:
