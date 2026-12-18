@@ -287,9 +287,7 @@ def plan_ir(ir: GoalIR, files: Iterable[str]) -> Compiled:
 # --- constrained model parse: the model proposes clauses; deterministic checks decide ------------------------------
 
 _TOKEN = re.compile(r"\w[\w-]*(?:\.\w[\w-]*)*")
-_RESIDUE_OK = frozenset(
-    "then and before after first only also next please later that afterwards".split()
-)
+_RESIDUE_OK = frozenset("then and before after first only also next please that".split())
 _PRONOUNS = frozenset("it them that this original".split())
 _DEFER = frozenset("later afterwards eventually tomorrow someday".split())
 INTENTS = ("copy", "move", "write", "delete", "keep")
@@ -382,7 +380,12 @@ def _agrees(lex: Clause, got: Clause, previous: list[Clause]) -> bool:
         return False
     for want, have in zip(lex.args, got.args, strict=True):
         if _is_it(want):
-            if not previous or have != previous[-1].args[0]:
+            if (
+                not previous
+                or previous[-1].deferred
+                or previous[-1].intent not in ("write", "create", "keep")
+                or have != previous[-1].args[0]
+            ):
                 return False
         elif want != have:
             return False
@@ -402,7 +405,8 @@ def model_ir(
     if _NEG.search(text):
         return _refuse("negation", text)
     tokens = set(_TOKEN.findall(text))
-    names = sorted(tokens | set(files))
+    initial = set(files)
+    names = sorted(tokens | initial)
     if len(names) > MAX_NAMES:
         return _refuse("too-many-names")
     allowed = set(names)
@@ -463,17 +467,37 @@ def model_ir(
                 if x not in qtok and not (pronoun and clauses and x == clauses[-1].args[0]):
                     return _refuse("entity-not-in-quote", f"{x} / {r['quote']}")
             pos = text.lower().find(r["quote"].lower())
-            if pos < last and not re.search(r"\bafter\b", text, _FLAGS):
+            if pronoun and any(_is_it(w) for w in words) and any(_is_it(w) for w in initial):
+                return _refuse("ambiguous-reference")
+            if pos < last and not (
+                len(raw_clauses) == 2
+                and re.fullmatch(r"\s*,?\s*after\s+", text[pos + len(r["quote"]) : last], _FLAGS)
+            ):
                 return _refuse("order-mismatch", str(r["quote"]))
+            if (
+                last >= 0
+                and pos >= last
+                and re.fullmatch(r"\s*,?\s*after\s+", text[last + len(quotes[-2]) : pos], _FLAGS)
+            ):
+                return _refuse("order-mismatch")
             last = max(last, pos)
             verbs = _verb_intents(words)
-            if verbs and intent not in verbs:
-                return _refuse("intent-mismatch", f"{intent} vs {sorted(verbs)}")
+            lex = _clause(_LEAD.sub("", r["quote"].strip().rstrip(".").strip()))
+            if lex is None and (
+                len(verbs) > 1
+                or (verbs and intent not in verbs)
+                or not words.difference(x.lower() for x in args)
+                or re.search(r"[.;]\s+|\b(?:then|and|after|before)\b", r["quote"], _FLAGS)
+            ):
+                return _refuse("intent-mismatch", str(r["quote"]))
+            if lex is None and not verbs and intent in ("delete", "move"):
+                return _refuse("intent-mismatch", str(r["quote"]))
+            if lex is None and not r["later"] and words & _DEFER:
+                return _refuse("unjustified-deferral", str(r["quote"]))
             if r["later"] and not words & _DEFER:
                 return _refuse("unjustified-deferral", str(r["quote"]))
             if intent == "write" and _is_verb_form(v):
                 return _refuse("ungrounded-value", str(v))
-            lex = _clause(_LEAD.sub("", r["quote"].strip().rstrip(".").strip()))
             if lex is not None and not _agrees(lex, Clause(intent, args, r["later"]), clauses):
                 return _refuse(
                     "disagrees-with-lexicon", f"{lex.intent} {lex.args} vs {intent} {args}"
@@ -660,7 +684,7 @@ def admit(
         n = len(bad)
         if any(_unify(bad, steps[i : i + n]) is not None for i in range(len(steps) - n + 1)):
             return Refusal("known-failure-structure")
-    usable = [c for c in contracts if c.runnable]
+    usable = [c for c in contracts if c.runnable and c.template]
     found, capped = _segmentations(steps, usable)
     if capped:
         return Refusal("too-many-segmentations")
@@ -802,6 +826,8 @@ def validate_contract(skill: Skill, tasks: list[Task], negatives: list[Task]) ->
 
     distinct = unique(tasks)
     negs = unique(negatives)  # also disjoint from the positives
+    if not negs:
+        raise PromotionError("at least one disjoint negative required")
     if len(distinct) < MIN_VALIDATION:
         raise PromotionError("at least three distinct positive validation tasks are required")
     candidate = contract_of(skill)._replace(runnable=True)  # candidacy is local to this validation

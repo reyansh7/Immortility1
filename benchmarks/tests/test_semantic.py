@@ -680,3 +680,38 @@ def test_review_validation_cannot_be_padded_with_junk_negatives_or_few_positives
     junk = [tk(f"j{i}", "zzz", {}, {}, ()) for i in range(3)]
     with pytest.raises(PromotionError):
         validate_contract(s, one, negatives=junk)
+
+
+def test_review_combined_empty_deferred_and_ambiguous_quotes() -> None:
+    for goal, clauses in [
+        ("Retain a. Remove b", [clause("delete", "a", quote="Retain a. Remove b")]),
+        ("a", [clause("delete", "a", quote="a")]),
+        ("Remove a later", [clause("delete", "a", quote="Remove a")]),
+        (
+            "Copy a to b, then delete it",
+            [
+                clause("copy", "a", "b", quote="Copy a to b"),
+                clause("delete", "a", quote="delete it"),
+            ],
+        ),
+        (
+            "Remove a after copying a to b",
+            [
+                clause("delete", "a", quote="Remove a"),
+                clause("copy", "a", "b", quote="copying a to b"),
+            ],
+        ),
+    ]:
+        assert model_ir(goal, ("a", "b"), fake(dict(clauses=clauses, fallbacks=[]))).refusal
+
+
+def test_review_needs_a_negative_and_normalized_positives() -> None:
+    s = generalize_structure(rotate_eps())
+    assert s
+    good = [rotate_task(i, f"p{i}", f"q{i}", f"v{i}") for i in range(3)]
+    with pytest.raises(PromotionError):
+        validate_contract(s, good, [])
+    from dataclasses import replace
+
+    with pytest.raises(PromotionError):
+        validate_contract(s, good[:2] + [replace(good[0], goal=good[0].goal + "!")], good[2:])

@@ -63,7 +63,7 @@ def skill_sha(skill: Skill) -> str:
 
 
 def goal_sha(goal: str) -> str:
-    return hashlib.sha256(goal.strip().encode()).hexdigest()
+    return hashlib.sha256(" ".join(re.findall(r"\w+", goal.lower())).encode()).hexdigest()
 
 
 class ExperienceJournal:
