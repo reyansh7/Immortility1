@@ -102,7 +102,16 @@ class Probe:
     def authorize(self, args: dict[str, str]) -> float:
         request, body = self.engine.workflows.load(self.task)
         remaining = min(self.deadline - time.monotonic(), float(body["expires_at"]) - time.time())
-        if remaining <= 0 or not self.engine.workflow_authorized(request):
+        store = self.engine.workflows.store
+        running = store.db.execute(
+            "SELECT 1 FROM workflows WHERE task_id=? AND status='running'", (self.task,)
+        ).fetchone()
+        if (
+            not running
+            or store.get(self.task)["status"] != "running"
+            or remaining <= 0
+            or not self.engine.workflow_authorized(request)
+        ):
             raise BrokerError("grant_expired", "Workflow expired or revoked.")
         if (
             request.model_dump_json() != self.approved
