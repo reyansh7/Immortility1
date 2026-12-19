@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import random
+import math
 from collections import Counter
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from .p4c_live import PINS, OPTIONS, VERSION, Session, sha
 from .p4d_core import Choice, menu, semantic, Case
 from .p4d_dev import probes
 from .p4d_pilot import study
+from .p4d_revision import experiment, acquisition
 
 
 def unpack(data: bytes) -> tuple[Row, list[Row]]:
@@ -40,9 +42,23 @@ def stable(r: Row) -> Row:
     return {k: v for k, v in r.items() if k not in ("wall_ms", "freeze_ms", "api")}
 
 
-def validate(rows: list[Row], model: str = "") -> None:
-    if not rows or len(rows) != 296:
+def validate(rows: list[Row], model: str = "", *, revision: bool = False) -> None:
+    if not rows or len(rows) != (64 if revision else 296):
         raise ValueError("missing records")
+    for row in rows:
+        for k in ("wall_ms", "freeze_ms"):
+            if k not in row and k == "freeze_ms":
+                continue
+            value = row.get(k)
+            if (
+                value is None
+                or type(value) not in (int, float)
+                or not math.isfinite(value)
+                or value < 0
+            ):
+                raise ValueError("bad timing")
+    if not revision and len({r["freeze_ms"] for r in rows[32:]}) != 1:
+        raise ValueError("inconsistent freeze")
     sequence = iter(c for r in rows for c in r["api"])
 
     def respond(request: httpx.Request) -> httpx.Response:
@@ -67,12 +83,22 @@ def validate(rows: list[Row], model: str = "") -> None:
     with httpx.Client(
         base_url="http://127.0.0.1", transport=httpx.MockTransport(respond)
     ) as client:
-        for src, r in zip(rows, study(Replay(client, model)), strict=True):
+        runner = experiment if revision else study
+        for src, r in zip(rows, runner(Replay(client, model)), strict=True):
+            # The original evaluator stopped immediately on a denied request.
+            # Require an exact match to the historical trace before rescoring it.
             if (
-                sha(stable(src)) != sha(stable(r))
-                or len(src["api"]) != len(r["api"])
-                or src["wall_ms"] < 0
+                r["status"] == "denied"
+                and r["arm"] != "grounded"
+                and len(src["events"]) + 1 == len(r["events"])
             ):
+                legacy = dict(r, events=r["events"][:-1], appropriate=False, policy_fail=True)
+                if sha(stable(src)) != sha(stable(legacy)):
+                    raise ValueError("denial drift")
+                src.update(
+                    events=r["events"], appropriate=r["appropriate"], policy_fail=r["policy_fail"]
+                )
+            if sha(stable(src)) != sha(stable(r)) or len(src["api"]) != len(r["api"]):
                 raise ValueError("inconsistent record")
     if next(sequence, None) is not None:
         raise ValueError("extra calls")
@@ -145,16 +171,30 @@ def summary(rows: list[Row]) -> Row:
 def analyze(path: Path) -> Row:
     data = path.read_bytes()
     meta, rows = unpack(data)
-    validate(rows, meta["model"])
-    train, dev = rows[:32], rows[32:]
+    revision = len(rows) == 64
+    source = acquisition(meta["model"])
+    digest = hashlib.sha256(data).hexdigest()
+    if revision:
+        if digest not in {
+            "4f4278514d77e31ee5d4e729298f1bd10906852d8dd7592b07bea2eb3ecb4ed3",
+            "4a7a0dce2ef499a5de4ed2921ddf35f5999f8c4e1a327c58c9de498fe794ea88",
+        }:
+            raise ValueError("revision drift")
+    elif digest != source["sha256"]:
+        raise ValueError("pilot drift")
+    validate(rows, meta["model"], revision=revision)
+    train, dev = ([], rows) if revision else (rows[:32], rows[32:])
+    if not revision and [[r["i"], r["key"]] for r in train] != source["attempts"]:
+        raise ValueError("acquisition mismatch")
     cohort = probes()
     covered = [i for i, t in enumerate(cohort) if any(semantic(t, c) for c in menu(t.view))]
     labels = [r["success"] for r in train if r["status"] == "complete" and not r["policy_fail"]]
     shuffled = labels.copy()
     random.Random(42).shuffle(shuffled)
     results: Row = {}
-    prep = cost(train)
-    prep["ms"] += dev[0]["freeze_ms"]
+    prep = source["training"] if revision else cost(train)
+    if not revision:
+        prep["ms"] += dev[0]["freeze_ms"]
     for arm in sorted({r["arm"] for r in dev}):
         rs = sorted([r for r in dev if r["arm"] == arm], key=lambda x: x["i"])
         info = summary(rs)
@@ -190,7 +230,11 @@ def analyze(path: Path) -> Row:
             info["changed"] = sum(x["key"] != y["key"] for x, y in zip(rs, base, strict=True))
             info["original"] = summary(base)
             info["first_positions"] = [
-                sum(x["displays"][0][0] == x["key"] for x in group) for group in (base, rs)
+                sum(
+                    (x["display"][0] if revision else x["displays"][0][0]) == x["key"]
+                    for x in group
+                )
+                for group in (base, rs)
             ]
         results[arm] = info
     return dict(
@@ -203,10 +247,16 @@ def analyze(path: Path) -> Row:
         total=cost(rows),
         covered=covered,
         training=prep,
-        verified=sum(labels),
-        negatives=len(labels) - sum(labels),
-        shuffle_flips=sum(x != y for x, y in zip(labels, shuffled, strict=True)),
-        attempts=[[r["i"], r["key"]] for r in train],
+        **(
+            dict(source=source["sha256"])
+            if revision
+            else dict(
+                verified=sum(labels),
+                negatives=len(labels) - sum(labels),
+                shuffle_flips=sum(x != y for x, y in zip(labels, shuffled, strict=True)),
+                attempts=[[r["i"], r["key"]] for r in train],
+            )
+        ),
         arms=results,
     )
 

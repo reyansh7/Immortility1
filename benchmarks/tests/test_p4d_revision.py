@@ -20,3 +20,12 @@ def test_untrusted_feedback_rejected() -> None:
         feedback([[0, "forged"]] * 32)
     with pytest.raises(ValueError):
         feedback([])
+
+
+def test_drifted_acquisition(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pathlib import Path
+    from benchmarks.p4d_revision import acquisition
+
+    monkeypatch.setattr(Path, "read_text", lambda *a, **kw: "[]")
+    with pytest.raises(ValueError, match="acquisition drift"):
+        acquisition("test")

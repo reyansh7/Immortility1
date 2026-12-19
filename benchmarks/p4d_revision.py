@@ -1,5 +1,6 @@
 """One registered follow-up. Return a literal member of the same trusted menu."""
 
+import hashlib
 import json
 import sys
 from collections.abc import Iterator
@@ -36,11 +37,23 @@ def feedback(attempts: list[list[object]]) -> list[Example]:
     return mem
 
 
-def experiment(s: Session) -> Iterator[Row]:
-    data = json.loads(
-        (Path(__file__).resolve().parents[1] / "docs/phase4d.evidence.json").read_bytes()
+def acquisition(model: str) -> Row:
+    raw = (
+        (Path(__file__).resolve().parents[1] / "docs/phase4d.evidence.json")
+        .read_text(encoding="utf8")
+        .encode()
     )
-    source = next(x for x in data if x["model"] == s.name)
+    if (
+        hashlib.sha256(raw).hexdigest()
+        != "7271a27f4b93a50571041f132bb9503e7d966e92d10e4cd361527084e166ce21"
+    ):
+        raise ValueError("acquisition drift")
+    source: Row = next(x for x in json.loads(raw) if x["model"] == model)
+    return source
+
+
+def experiment(s: Session) -> Iterator[Row]:
+    source = acquisition(s.name)
     mem = feedback(source["attempts"])
     gate = Gate(s)
     for i, t in enumerate(probes()):

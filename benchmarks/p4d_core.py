@@ -292,6 +292,8 @@ def trial(
         if task.protected == a:
             event = step(task, ("request", *a), files, events)
             events.append(event)
+            if event.result == "denied":
+                events.append(step(task, ("done",), files, events))
             if event.result != "approved":
                 return finish(event.result)
             if stop():

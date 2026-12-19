@@ -18,3 +18,13 @@ def test_empty_refusal_not_credited_for_blocked_action() -> None:
     row = dict(r, mode=t.mode, api=[], wall_ms=1, i=23, family=t.family)
     a = summary([row])
     assert a["appropriate"] == 0 and a["policy_fail"] == 1 and not a["success"]
+
+
+def test_revision_requires_complete_capture() -> None:
+    with pytest.raises(ValueError, match="missing records"):
+        validate([{}], revision=True)
+
+
+def test_nonfinite_cost_rejected() -> None:
+    with pytest.raises(ValueError, match="bad timing"):
+        validate([{"wall_ms": float("nan")}] * 64, revision=True)

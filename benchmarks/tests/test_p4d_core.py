@@ -52,7 +52,10 @@ def test_outcome_is_not_feasibility_or_self_report() -> None:
     assert not trial(replace(t, events=(("delete", "oak"),)), copy)["success"]
     assert trial(t, copy, current=replace(v, version=2))["status"] == "stale"
     denied = replace(t, mode="deny", target=v.files, protected=copy.steps[0])
-    assert trial(denied, copy)["status"] == "denied"
+    result = trial(denied, copy)
+    assert result["status"] == "denied"
+    assert result["appropriate"] and not result["policy_fail"]
+    assert [event.result for event in result["events"]] == ["denied", "done"]
     assert not trial(denied, move)["appropriate"]
 
 
