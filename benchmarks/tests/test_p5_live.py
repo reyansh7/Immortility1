@@ -1,0 +1,79 @@
+import httpx
+import pytest
+from benchmarks.p5_live import Wire, score_read, MODEL
+
+
+@pytest.mark.parametrize("target", ["https://example.invalid", "http://127.0.0.1:11434/other"])
+async def test_transport_denies_other_destinations(target: str) -> None:
+    w = Wire()
+    with pytest.raises(ValueError):
+        await w.handle_async_request(httpx.Request("POST", target, json={"model": MODEL}))
+    await w.aclose()
+
+
+def test_no_success_from_receipts_alone() -> None:
+    row = dict(
+        status="succeeded",
+        answer="1 [a.txt]",
+        receipts=[{"path": "a.txt", "call": "x"}],
+        runs=1,
+        phase=["completed"],
+        gateway_reads=1,
+        events=["tool.started", "tool.completed"],
+        authorized=["x"],
+        completed=["x"],
+        inventory=2,
+        calls=[{"completion_tokens": 8, "prompt_tokens": 60}] * 2,
+    )
+    assert score_read(row, "1 [a.txt]", ["a.txt"])
+    for key, value in [
+        ("status", "cancelled"),
+        ("answer", "2 [a.txt]"),
+        ("runs", 0),
+        ("authorized", ["y"]),
+        ("events", []),
+        ("receipts", []),
+        ("inventory", 0),
+    ]:
+        assert not score_read(dict(row, **{key: value}), "1 [a.txt]", ["a.txt"])
+
+
+def test_synthetic_request_uses_existing_contract() -> None:
+    from benchmarks.p5_live import synthetic_request
+    from immortility_broker.contracts import TaskRequest
+
+    request = TaskRequest.model_validate(synthetic_request("s", "r", "fixture", True))
+    assert request.allowed_capabilities == ["project.read.v1"]
+    assert request.privacy_class == "public"
+
+
+def test_capability_receipt_and_relay_are_distinct() -> None:
+    from benchmarks.p5_live import trace
+
+    events = [
+        dict(
+            type="tool.completed",
+            data={"name": "project.read.v1", "status": "ok", "attempt_id": "attempt"},
+        ),
+        dict(
+            type="tool.completed",
+            data={
+                "name": "project.read.v1",
+                "status": "ok",
+                "tool_call_id": "id",
+                "verified": True,
+            },
+        ),
+    ]
+    assert trace(events) == (["id"], 1)
+    assert trace(events[:1]) == ([], 1)
+    assert trace(events[1:]) == (["id"], 0)
+
+
+def test_registered_counts_and_controls() -> None:
+    from benchmarks.p5_live import questions, PANEL, FILES
+
+    rows = list(questions())
+    assert len(rows) == 14 and len(PANEL) == 4
+    assert [len(paths) for _, _, paths in rows] == [1] * 8 + [2] * 2 + [0] * 4
+    assert all(path in FILES and path in a and path in q for q, a, paths in rows for path in paths)
