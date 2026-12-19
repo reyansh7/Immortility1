@@ -5,9 +5,10 @@ param(
 )
 $py=(Resolve-Path -LiteralPath $Python).Path
 if ((Resolve-Path .).Path -ne (Split-Path $PSScriptRoot -Parent)) { throw 'Run at the worktree root' }
-$env:PYTHONPATH="$PWD\services\broker\src
-$PWD\services\tts\src"
+$env:PYTHONPATH="$PWD\services\broker\src;$PWD\services\tts\src"
 $env:PYTHONDONTWRITEBYTECODE='1'
+& $py -c "import importlib.util as u; assert u.find_spec('immortility_broker') and u.find_spec('benchmarks')"
+if ($LASTEXITCODE) { throw 'Missing local source paths' }
 $launchId=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $arguments=if ($Panel -eq 'stop') {'-m benchmarks.p5_stop --live'} else {"-m benchmarks.p5_live $Panel"}
 $limit=@{baseline=540;reads=1920;cancel=240;stop=900}[$Panel]
