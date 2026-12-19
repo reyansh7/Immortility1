@@ -30,7 +30,7 @@ python -m pytest -q benchmarks/tests/test_p4d_broker.py
 python -m benchmarks.p4d_broker
 ~~~
 
-11 targeted tests passed. Local CLI evidence in ignored benchmarks/results/p4d-broker.json has SHA-256 8fb9725274d5194de19c1632c2a5f2d3cb226905b72ac8bbef4a09779ed7b5b0.
+The original 11 targeted tests passed. Four further regression cases verify that independent task or workflow cancellation before dispatch or during invocation prevents evidence return. The final focused suite passed all 36 Phase 4D tests, including these 15 broker cases. Repeating the read command after hardening returned the same results. Local CLI evidence in ignored benchmarks/results/p4d-broker.json has SHA-256 8fb9725274d5194de19c1632c2a5f2d3cb226905b72ac8bbef4a09779ed7b5b0.
 
 ## Why native integration is gated
 
@@ -45,3 +45,7 @@ Repository pin inspection agrees with the [4C installation inventory](PHASE4C_RE
 The [prior route test](PHASE3_INTELLIGENCE.md) covered tool-free gateway inference. Neither those requests nor these scripted reads supply a standalone control. No verified harness currently binds an independently launched matching revision to the same broker-only grants, tools, state, history and learning opportunities. Starting a normal profile would leave plugin initialization and history uncontrolled.
 
 The smallest fair next experiment uses the reviewed gateway revision in both arms with a disposable home, empty working directory, independent fresh session per fixture and no inherited plugins, memory, credentials, external services, fallback or native tools. Verify the effective registry before inference and test rejected traversal, stale grants, non-read operations and cancellation through the same broker. Pin the [same Qwen digests and settings](PHASE4C_RESULTS.md), context, charged input/output limits, deadlines and verified example prefix in both arms. Record effective wire settings, registry, denied actions and all costs. If isolation or matching fails, stop before inference. No standalone performance or superiority claim is supported.
+
+## Installed source checks
+
+Read-only inspection located plugin discovery in agent/agent_init.py at line 1054 for standalone 04b88a4 and line 1002 for reviewed gateway ae2a81c. Constructor context and memory flags do not attest an empty plugin registry or an equivalent memory toolset. The broker gateway fixes its home and port 8642. Its static approval schema and relay binding cannot accept per-observation reference lists without a coordinated contract change. The current provider configuration also does not attest the pilot sampler and exact tool allowlist across both processes. These are source observations only. No existing profile was launched to fill in missing evidence.

@@ -63,3 +63,12 @@ Legend: [x] done with evidence · [~] partial · [ ] not started · [B] blocked 
 - [x] Review architecture, security and the 21 prior dispositions. [Review record](../PHASE4C_REVIEW.md)
 - [x] Prepare the [owner-only confirmation protocol](../PHASE4C_CONFIRMATION.md) and machine-readable schema.
 - [ ] Independent generalization remains blocked. No owner-set access, promotion or Hermes superiority claim.
+
+## Phase 4D · decision feasibility
+
+- [x] Register the [protocol](../PHASE4D_PROTOCOL.md) and [failure taxonomy](../PHASE4D_FAILURE_ANALYSIS.md) before the primary study.
+- [x] Run the [public pilot](../PHASE4D_SEMANTIC_RESULTS.md) and the [single registered revision](../PHASE4D_EXPERIENCE_RESULTS.md) sequentially. Preserve historical and corrected scores.
+- [x] Test the [isolated read workflow](../PHASE4D_HERMES_INTEGRATION.md) with references off and on, including cancellation and stale snapshot cases.
+- [x] Record [review dispositions and decisions](../PHASE4D_REVIEW.md), [regression and replay](../PHASE4D_VERIFICATION.md) and [evidence hashes](../phase4d.index.json).
+- [x] Prepare the [owner-only neural confirmation protocol](../PHASE4D_CONFIRMATION.md) without accessing independent data.
+- [ ] Independent confirmation, chronological scaling, small-model amplification and live Hermes parity remain blocked. Research expansion and production use are NO-GO.
