@@ -115,6 +115,7 @@ from .secrets import CredentialError, CredentialManager, migrate_env, remove_env
 from .config import ROOT
 from .mcp_bridge import call_add, discover
 from .agent_bridge import ToolProposal, APPROVED_CAPABILITIES
+from .read_fence import ReadFence, READ
 from .artifacts import Artifacts, ReportInput, ReportOutput
 from .research import PublicResearch, ResearchInput, ResearchOutput, model_evidence
 from . import project_inspection as projects
@@ -406,6 +407,7 @@ class Engine:
         self.warmup_task: Any = None
         self.memory: MemoryStore | None = None
         self.supervisor: GatewaySupervisor | None = None
+        self.read_fence: ReadFence | None = None
         from .screen_target import ScreenAccess
 
         self.screen_access = ScreenAccess()  # P4 privacy indicator state (counts only)
@@ -1079,6 +1081,13 @@ class Engine:
         self.route_identity = ""
         self.inference_deadline = time.time() + timeout_s
 
+    def read_binding(self, task_id: str) -> tuple[dict[str, Any], str, str]:
+        return (
+            self.store.get(task_id),
+            self.attempt_id,
+            self.gateway.registrations[READ].manifest.model_dump_json(),
+        )
+
     async def execute(self, task: dict[str, Any]) -> None:
         self.attempt_id = uid()
         self.usage = None
@@ -1210,6 +1219,9 @@ class Engine:
         first_token: float | None = None
         try:
             self.store.state(task_id, "running")
+            fence = self.read_fence
+            if fence is not None:
+                fence.start(*self.read_binding(task_id))
             if screen and (
                 not self.screen_local_ready()
                 or isinstance(self.runtime, Hermes)
@@ -1423,6 +1435,10 @@ class Engine:
                 async for delta in deltas:
                     if first_token is None:
                         first_token = time.perf_counter()
+                    if fence is not None:
+                        # Keep unverified output out of deltas, speech and error partials.
+                        fence.proposal += delta
+                        continue
                     text += delta
                     self.store.event(task_id, "message.delta", {"text": delta})
                     self._spoken(task_id, task, text, False)
@@ -1531,6 +1547,10 @@ class Engine:
                         await consume(self.runtime.run(prompted, history))
             if self.provider_error:
                 raise self.provider_error
+            if fence is not None:
+                fence.finish(*self.read_binding(task_id), fence.proposal)
+                text = fence.proposal
+                self.store.event(task_id, "message.delta", {"text": text})
             if not text.strip():
                 raise BrokerError("empty_response", "Hermes returned no response.", 503)
             self.answer_complete = True
@@ -1563,7 +1583,7 @@ class Engine:
                 and (event.get("data") or {}).get("status") == "ok"
                 and isinstance((event.get("data") or {}).get("name"), str)
             ]
-            if self.tool_evidence:
+            if self.tool_evidence and fence is None:
                 text = ground_project_answer(text, "\n".join(self.tool_evidence))
             if completed_tools:
                 memory = experience_record(
@@ -3663,6 +3683,12 @@ def create_app(
         arguments = dict(proposal.arguments)
         if proposal.capability.startswith("project."):
             arguments = projects.bind_scope(settings, arguments)
+        fence = engine.read_fence
+        if fence is not None:
+            if proposal.capability != READ or not getattr(request.state, "warm_key", False):
+                raise BrokerError("read_scope", "Read requires the isolated gateway.", 403)
+            fence.proposals.append(dict(call=call_ident, arguments=proposal.arguments.copy()))
+            fence.check(*engine.read_binding(task_id), arguments, call_ident)
         token = engine.gateway.issue(
             Grant(
                 task_id=task_id,
@@ -3687,6 +3713,8 @@ def create_app(
             or engine.inference_key != grant_key
         ):
             raise BrokerError("tool_denied", "Tool scope was revoked.", 403)
+        if fence is not None:
+            fence.observe(*engine.read_binding(task_id), arguments, call_ident, result)
         result = (
             projects.compact_model_result(proposal.capability, result)
             if proposal.capability.startswith("project.")
@@ -3834,8 +3862,12 @@ def create_app(
             "report.create.v1",
         } <= set(approved):
             visible = ["report.create.v1"] if engine.source_refs else ["public.research.v1"]
+        body = await request.json()
+        if engine.read_fence is not None:
+            engine.read_fence.active(*engine.read_binding(engine.active))
+            engine.read_fence.inventory(body)
         payload = inference_payload(
-            await request.json(),
+            body,
             approved_capabilities=approved,
             typed_tools=settings.typed_tool_schemas_enabled,
             schema_capabilities=visible,

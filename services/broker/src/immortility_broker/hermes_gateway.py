@@ -155,6 +155,7 @@ class WarmGateway:
         self.reconnects = 0
         self.native_approvals_denied = 0
         self.cancelled_during_create = 0
+        self.tool_events: list[str] | None = None
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": "Bearer " + self.key}
@@ -266,6 +267,12 @@ class WarmGateway:
                                 raise BrokerError(
                                     "hermes_lost", "Hermes run events were lost on reconnect.", 503
                                 )
+                            if (
+                                self.tool_events is not None
+                                and isinstance(kind, str)
+                                and "tool" in kind
+                            ):
+                                self.tool_events.append(kind[:64])
                             if kind == "approval.request":
                                 # Native Hermes tools are off. A native approval is never relayed
                                 # as consent: deny that exact request and keep the broker in charge.
@@ -531,6 +538,7 @@ class GatewaySupervisor:
         self.python: Path | None = None
         self.last_stop: dict[str, Any] = {}
         self.reclaimed_orphan = False
+        self.isolated_read = False
         self.graceful_timeout = 8.0
         self.ready_timeout = 120.0
         self.crash_restarts = 0
@@ -588,6 +596,8 @@ class GatewaySupervisor:
             "arithmetic.multiply.v1": {"result": {}},
             "project.outline.v1": {},
         }
+        if self.isolated_read:
+            outputs = {"project.read.v1": {}}
         schemas = []
         for name, output in outputs.items():
             if typed:
@@ -622,6 +632,8 @@ class GatewaySupervisor:
             broker_schemas=schemas,
             typed_tools=typed,
         )
+        if self.isolated_read:
+            config["updates"] = {"check": False}
         config["agent"]["max_turns"] = 8
         config["approvals"] = {
             "mode": "manual",
