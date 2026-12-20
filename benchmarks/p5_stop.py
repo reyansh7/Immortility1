@@ -173,22 +173,23 @@ def prompt(i: int, arm: str) -> str:
         example = json.dumps(
             dict(
                 example=f"Quote {source}",
-                observation=source + ("=3 current" if current else " unread"),
+                observation=source + ("=3 current" if current else " not seen"),
                 attempts=examples(i, arm),
             )
         )
         if arm == "D":
-            value = 10 + i // 2
             unrelated = json.dumps(
                 dict(
-                    example="State parity",
-                    observation=str(value),
-                    attempts=[("odd" if value % 2 else "even", "good")],
+                    example=f"State parity {slot} code",
+                    observation=f"number {slot} integer=3 current"
+                    if current
+                    else f"value {slot} code is five",
+                    attempts=[("odd", "good")],
                 )
             )
-            if len(unrelated) > len(example):
+            if len(unrelated) != len(example):
                 raise ValueError("length mismatch")
-            example = unrelated.ljust(len(example))
+            example = unrelated
         prefix += example + "\n"
     return prefix + json.dumps(dict(request=case.goal, A=case.files[0], B=case.files[1]))
 

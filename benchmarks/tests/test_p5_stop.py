@@ -146,3 +146,9 @@ def test_guard_cannot_see_stale_values_as_current() -> None:
 def test_unrelated_control_is_not_a_file_decision() -> None:
     for i in range(len(p.PANEL)):
         assert "parity" in p.prompt(i, "D")
+
+
+def test_matched_examples_do_not_use_space_padding() -> None:
+    for i in range(len(p.PANEL)):
+        assert all(line == line.rstrip() for line in p.prompt(i, "D").splitlines())
+        assert len(p.prompt(i, "D").split()) == len(p.prompt(i, "E").split())
