@@ -105,3 +105,24 @@ def test_incomplete_usage_and_cancellation() -> None:
         ("usage", {"pending_reservations": 1}),
     ]:
         assert not cancelled(dict(row, **{key: val}))
+
+
+def test_two_source_diagnostic_keeps_oracles_and_permissions_paired() -> None:
+    from benchmarks.p5_live import FILES, PAIR_FILES, questions, pairs
+
+    rows = list(pairs())
+    assert len(rows) == 8
+    assert not set(FILES) & set(PAIR_FILES)
+    assert not {q for q, _, _ in questions()} & {q for q, _, _ in rows}
+    for i in range(4):
+        control, cue = rows[2 * i : 2 * i + 2][:: (-1 if i % 2 else 1)]
+        assert cue[0].startswith(control[0]) and cue[0] != control[0]
+        assert cue[1:] == control[1:]
+        prompt, expected, paths = cue
+        assert len(set(paths)) == 2
+        parts = []
+        for path in paths:
+            key, value = PAIR_FILES[path].strip().split("=")
+            assert path in prompt and key in prompt and value not in prompt
+            parts.append(f"{value} [{path}]")
+        assert expected == ", ".join(parts)

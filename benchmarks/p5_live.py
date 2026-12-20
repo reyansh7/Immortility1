@@ -426,6 +426,36 @@ def questions() -> Iterator[tuple[str, str, list[str]]]:
         yield q, a, []
 
 
+PAIR_FILES = {
+    "east/node.txt": "region=amber\n",
+    "west/node.txt": "region=cobalt\n",
+    "pool.txt": "workers=731\n",
+    "rate.txt": "limit=457\n",
+    "a/plan.txt": "quota=269\n",
+    "b/plan.txt": "quota=634\n",
+    "team.txt": "group=jade\n",
+    "release.txt": "build=925\n",
+}
+
+
+def pairs() -> Iterator[tuple[str, str, list[str]]]:
+    cue = (
+        " Call execute for each file before answering. Replace each VALUE with the "
+        "observed value, keeping the brackets, paths and comma exactly as shown."
+    )
+    for i, (first, k1, v1, second, k2, v2) in enumerate(
+        [
+            ("east/node.txt", "region", "amber", "west/node.txt", "region", "cobalt"),
+            ("pool.txt", "workers", "731", "rate.txt", "limit", "457"),
+            ("team.txt", "group", "jade", "release.txt", "build", "925"),
+            ("b/plan.txt", "quota", "634", "a/plan.txt", "quota", "269"),
+        ]
+    ):
+        q = f"Read both {first} and {second} with project.read.v1. Return just {k1} from the first and {k2} from the second in this exact format: VALUE [{first}], VALUE [{second}]"
+        for suffix in (cue, "") if i % 2 else ("", cue):
+            yield q + suffix, f"{v1} [{first}], {v2} [{second}]", [first, second]
+
+
 def direct(prompt: str, answer: str) -> Row:
     body = canonical(prompt)
     info: Row = {"wire": metadata(body, prompt)}
@@ -485,14 +515,15 @@ def run(mode: str) -> None:
                             if len(row["calls"]) != 1 or bool(row["runs"]) != hermes:
                                 raise RuntimeError("baseline path mismatch")
                             session.placement()
-        elif mode == "reads":
-            for i, (q, a, paths) in enumerate(questions()):
+        elif mode in ("reads", "pairs"):
+            fixtures, panel = (FILES, questions) if mode == "reads" else (PAIR_FILES, pairs)
+            for i, (q, a, paths) in enumerate(panel()):
                 start = time.monotonic()
-                with serve(FILES) as ctx:
-                    row = task(ctx, q, a, {k: FILES[k] for k in paths})
+                with serve(fixtures) as ctx:
+                    row = task(ctx, q, a, {k: fixtures[k] for k in paths})
                     if any(
                         (ctx[3].data_dir / "fixture" / k).read_bytes() != v.encode()
-                        for k, v in FILES.items()
+                        for k, v in fixtures.items()
                     ):
                         raise ValueError("fixture mutation")
                     save(

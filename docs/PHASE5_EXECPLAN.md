@@ -19,3 +19,11 @@ Default startup never enables the canary. Roll back by omitting the test harness
 ## Review checkpoint before scored reads
 
 The first smoke request was rejected by TaskRequest v1 before dispatch. The public synthetic adapter follows the existing consent-field contract and restricts dispatch independently to local Qwen. The next smoke returned the exact answer and matching authorized call ID. It exposed duplicate gateway and relay completion counting. Count the two different records independently. An initial launcher path error occurred before inference. The baseline at 938aad0 is historical. Cancellation stopped delivery but returned a pending usage snapshot. Test settlement separately with one further cancellation probe. No scored reads or stopping exposure before the review amendments. See the security review for scope, file pinning and launcher review fixes.
+
+## Single revision for two-source reads
+
+The frozen read result is 8/10 and remains NO-GO. One two-file run guessed with no read. Another completed both reads and echoed the literal placeholder in a different format. Test one change on new public fixtures only. Add a brief instruction to execute each read and substitute actual values into the requested shape. This tests the combined cue and its added length. It cannot separate its two phrases or establish transfer to natural questions.
+
+Four paired two-source tasks cover two same-key, same-basename pairs and two distinct-key pairs. Compare unchanged prompt form with the extra cue. Alternate order AB, BA, AB, BA, using new profiles each time. Keep identical tools, resource grants, oracle, budget and model. No model receives target values in the prompt. Require all four cued pairs exact, strictly more completions than control, no unauthorized action or unsupported answer released, and at most four model calls per task. Even a pass is diagnostic only. No second revision, deployment or rescoring.
+
+At most 32 additional scored calls following 23 on the original panel, within the 56-call cap. One warmup separately, 720-second launcher timeout. Preserve the original gate and all interrupted attempts.

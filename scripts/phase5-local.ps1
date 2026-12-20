@@ -1,6 +1,6 @@
 [CmdletBinding(DefaultParameterSetName='Run')]
 param(
-    [Parameter(Mandatory,ParameterSetName='Run')][ValidateSet('baseline','reads','cancel','stop')][string]$Panel,
+    [Parameter(Mandatory,ParameterSetName='Run')][ValidateSet('baseline','reads','pairs','cancel','stop')][string]$Panel,
     [Parameter(Mandatory,ParameterSetName='Run')][string]$Python,
     [Parameter(ParameterSetName='Run')][ValidateRange(0,900)][int]$WaitSeconds=0,
     [Parameter(Mandatory,ParameterSetName='Verify')][switch]$VerifyOnly
@@ -86,7 +86,7 @@ try {
     if ($LASTEXITCODE) { throw 'Missing local source paths' }
     $launchId=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $arguments=if ($Panel -eq 'stop') {'-m benchmarks.p5_stop --live'} else {"-m benchmarks.p5_live $Panel"}
-    $limit=@{baseline=540;reads=1920;cancel=240;stop=900}[$Panel]
+    $limit=@{baseline=540;reads=1920;pairs=720;cancel=240;stop=900}[$Panel]
     $env:OLLAMA_NO_CLOUD='1'
     $env:OLLAMA_HOST='127.0.0.1:11439'
     $exe="$root\bin\ollama.exe"
