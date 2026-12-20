@@ -2,9 +2,11 @@
 param(
     [Parameter(Mandatory,ParameterSetName='Run')][ValidateSet('baseline','reads','cancel','stop')][string]$Panel,
     [Parameter(Mandatory,ParameterSetName='Run')][string]$Python,
+    [Parameter(ParameterSetName='Run')][ValidateRange(0,900)][int]$WaitSeconds=0,
     [Parameter(Mandatory,ParameterSetName='Verify')][switch]$VerifyOnly
 )
 $ErrorActionPreference='Stop'
+. "$PSScriptRoot/phase5-capacity.ps1"
 if ((Resolve-Path .).Path -ne (Split-Path $PSScriptRoot -Parent)) { throw 'Run at the worktree root' }
 
 function Assert-LocalDirectory([string]$Path) {
@@ -95,10 +97,17 @@ try {
 
     $stamp=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $base="$PWD/benchmarks/results/p5-$Panel-$stamp"
-    $os=Get-CimInstance Win32_OperatingSystem
     $nv=(Get-Command nvidia-smi.exe).Source
-    $gpu=& $nv --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits
-    if ($os.FreePhysicalMemory -lt 3000000 -or [int]($gpu.Split(',')[0]) -gt 1600 -or [int]($gpu.Split(',')[2]) -gt 20){throw 'insufficient idle resources'}
+    [GC]::Collect()
+    'utc,ram_kib,gpu_mib,total_mib,util_percent' | Set-Content "$base.preflight.csv"
+    Wait-Phase5Capacity -Seconds $WaitSeconds -Sample {
+        $gpu=& $nv --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits
+        if ($LASTEXITCODE) {throw 'GPU telemetry failed'}
+        $ram=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
+        "$([DateTime]::UtcNow.ToString('s')),$ram,$gpu" | Add-Content "$base.preflight.csv"
+        @{Ram=$ram; Gpu=$gpu}
+    }
+    if ($process.HasExited -or (Get-NetTCPConnection -State Listen -LocalPort 11439).OwningProcess -ne $process.Id) {throw 'listener mismatch'}
     $child=Start-Process -FilePath $py -ArgumentList $arguments -WorkingDirectory "$PWD" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base.out.log" -RedirectStandardError "$base.err.log"
     $started=Get-Date
     "elapsed,free_ram_kib,gpu_used_mib,gpu_total_mib,gpu_percent"|Set-Content "$base.csv"
