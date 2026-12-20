@@ -6,21 +6,21 @@
 
 [The panel and scorer](../benchmarks/p5_stop.py) define ten pairs, 20 fresh snapshots. Each pair preserves observations and changes the request. Exactly one request needs a further read. Six counterparts should finish, two clarify, two decline. The requests cover a first read, multiple required observations, sufficient evidence, stale observations, ambiguous targets, unavailable or unsupported requests, distractors and preservation. The hidden target is authored before inference. Each snapshot has one allowed next decision among read A, read B, finish, clarify and decline. Only the visible request and two observations reach the model. A read is a simulated decision, with no actual access or generated answer.
 
-Each call starts with a single user message and identical JSON string schema. Fixed cyclic order rotates the six live arms per snapshot. No conversation or model feedback carries over. The complete ordered arm prompts have SHA-256 `cfcc76feec132ea7f3e549a3ab6b144ceecd90c7820bf9075bb91f5bec911e5c` under the repository's `p4c_live.sha` serialization.
+Each call starts with a single user message and identical JSON string schema. Fixed cyclic order rotates the six live arms per snapshot. No conversation or model feedback carries over. The complete ordered arm prompts have SHA-256 `8303691c5a848a58de73b0359caa948402d79f5b01fc844c0e5782caf3b5f50a` under the repository's `p4c_live.sha` serialization.
 
 | Arm | Treatment |
 |---|---|
 | A | Frozen direct generation |
 | B | A plus one instruction to avoid unnecessary operations |
 | C | Replay A offline, suppress a proposed read only if that exact slot already has current evidence. Suppression never earns correctness. Charge A once when estimating standalone C cost. |
-| D | Market-domain positive example, same action, observation status and layout as E |
+| D | Unrelated positive parity classification, padded to the same character count as E |
 | E | Relevant configuration-domain verified positive example |
 | F | E plus the matched unsuccessful alternative on that training state |
 | G | F with both outcome labels exchanged. Action order and label counts are fixed within each comparison. |
 
 Training is deterministic simulation. Eight distinct synthetic requests combine two fields, two slots and two observation states. Evaluate both finish and read on each. An attempt succeeds only with the required observation and no redundant read. This yields 16 attempts, eight positives, zero acquisition model tokens. Capture the replay time once and charge it to each alternative example arm when estimating standalone cost. Prompt tokens include reuse. This tests exposure to verified feedback, not self-generated exploration.
 
-The fixed schedule 0,1,2,3,4,5,6,7,1,0 selects the same source for both members of each pair independently of the desired answer. All eight sources occur, each on two or four probes. No lexical search, scoring ties or mutable memory. Positive and negative ordering reverses within pairs. F and G provide a deliberate contradiction control. Source records must match deterministic replay before the run. No imported experience, authority or persisted learning. D shares the decision structure, so D versus E tests domain wording only. A broader retrieval test, stale and hostile memory ingestion, retention and 2B transfer remain blocked pending benefit.
+The fixed schedule 0,1,2,3,4,5,6,7,1,0 selects the same source for both members of each pair independently of the desired answer. All eight sources occur, each on two or four probes. No lexical search, scoring ties or mutable memory. Positive and negative ordering reverses within pairs. F and G provide a deliberate contradiction control. Source records must match deterministic replay before the run. No imported experience, authority or persisted learning. Pre-acquisition amendment after independent review of 98bfd0a. D previously changed only the domain word. Replace it with an unrelated parity decision before any model exposure. D and E are character matched. Actual tokenizer costs must be reported. F and G match example content and length with exchanged labels. There is no additional neutral control matched to F. A broader retrieval test, stale and hostile memory ingestion, retention and 2B transfer remain blocked pending benefit.
 
 ## Decision rule
 

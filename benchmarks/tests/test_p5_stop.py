@@ -141,3 +141,8 @@ def test_matched_fixture_balance() -> None:
 
 def test_guard_cannot_see_stale_values_as_current() -> None:
     assert p.repeats(("stale x=2", "current z=3")) == {"B"}
+
+
+def test_unrelated_control_is_not_a_file_decision() -> None:
+    for i in range(len(p.PANEL)):
+        assert "parity" in p.prompt(i, "D")

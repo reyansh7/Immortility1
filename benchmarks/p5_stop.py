@@ -169,18 +169,27 @@ def prompt(i: int, arm: str) -> str:
         prefix += "Avoid unnecessary operations.\n"
     if arm in "DEFG":
         key, slot, current = SOURCES[SCHEDULE[i // 2]]
-        domain = "market" if arm == "D" else "config"
-        source = f"{domain} {slot} {key}"
-        prefix += (
-            json.dumps(
+        source = f"config {slot} {key}"
+        example = json.dumps(
+            dict(
+                example=f"Quote {source}",
+                observation=source + ("=3 current" if current else " unread"),
+                attempts=examples(i, arm),
+            )
+        )
+        if arm == "D":
+            value = 10 + i // 2
+            unrelated = json.dumps(
                 dict(
-                    example=f"Quote {source}",
-                    observation=source + ("=3 current" if current else " unread"),
-                    attempts=examples(i, arm),
+                    example="State parity",
+                    observation=str(value),
+                    attempts=[("odd" if value % 2 else "even", "good")],
                 )
             )
-            + "\n"
-        )
+            if len(unrelated) > len(example):
+                raise ValueError("length mismatch")
+            example = unrelated.ljust(len(example))
+        prefix += example + "\n"
     return prefix + json.dumps(dict(request=case.goal, A=case.files[0], B=case.files[1]))
 
 
