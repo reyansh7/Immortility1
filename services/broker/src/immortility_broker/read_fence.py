@@ -1,13 +1,16 @@
 """Optional single-task read acceptance contract. Never grants access or generates text."""
 
 import hashlib
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager, ExitStack
 import time
 from typing import Any
 
 from . import project_inspection as projects
 from .agent_bridge import TOOL_NAME
 from .config import Settings
-from .workspace import locate
+from .workspace import locate, _directory_guard
 from .contracts import BrokerError
 
 READ = "project.read.v1"
@@ -45,8 +48,21 @@ class ReadFence:
         self.receipts: list[Row] = []
         self.shadow: list[str] = []
         self.proposal = ""
+        self.failed = False
         self.inventory_count = 0
         self.proposals: list[Row] = []
+
+    @contextmanager
+    def pin(self) -> Iterator[None]:
+        # Windows only. Pin the authorized leaf and its ancestors across the
+        # entire queue, asynchronous operation and synchronous delivery.
+        require(os.name == "nt")
+        with ExitStack() as locks:
+            root = projects.checked_root(self.settings, self.scope)
+            for path, version in self.versions.items():
+                locks.enter_context(_directory_guard(locate(root, path), pin_file=True))
+                require(self.version(path) == version, "read_stale")
+            yield
 
     def version(self, path: str) -> tuple[int, ...]:
         root = projects.checked_root(self.settings, self.scope)
@@ -137,6 +153,7 @@ class ReadFence:
         )
 
     def finish(self, t: Row, attempt: str, manifest: str, text: str) -> None:
+        require(not self.failed)
         self.proposal = text
         self.active(t, attempt, manifest)
         require(

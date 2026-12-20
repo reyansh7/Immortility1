@@ -45,7 +45,7 @@ DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$"} | {
 
 
 @contextmanager
-def _directory_guard(parent: Path) -> Iterator[None]:
+def _directory_guard(parent: Path, *, pin_file: bool = False) -> Iterator[None]:
     """Windows ancestors cannot be renamed or converted to reparse points mid-I/O."""
     if os.name != "nt":
         # Non-Windows workspace tools are not a claimed hostile-filesystem sandbox.
@@ -71,7 +71,9 @@ def _directory_guard(parent: Path) -> Iterator[None]:
         for directory in [*reversed(parent.parents), parent]:
             if _linked(directory):
                 raise BrokerError("tool_denied", "A workspace ancestor is a link.", 403)
-            handle = kernel.CreateFileW(str(directory), 0, 1, None, 3, 0x02200000, None)
+            # A file leaf also needs read access to enforce the read-only share mode.
+            access = 0x80000000 if pin_file and directory == parent else 0
+            handle = kernel.CreateFileW(str(directory), access, 1, None, 3, 0x02200000, None)
             if handle in {None, ctypes.c_void_p(-1).value}:
                 raise BrokerError("tool_denied", "Cannot lock workspace directory identity.", 403)
             handles.append(handle)

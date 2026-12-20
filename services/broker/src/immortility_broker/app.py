@@ -1217,10 +1217,22 @@ class Engine:
                 setattr(self.runtime, "on_run", bind_run)
         started = time.perf_counter()
         first_token: float | None = None
+        locks = contextlib.ExitStack()
         try:
             self.store.state(task_id, "running")
             fence = self.read_fence
             if fence is not None:
+                if (
+                    screen
+                    or voice
+                    or identity
+                    or local_choice is not None
+                    or self.model_selection.mode != "local_qwen"
+                    or self.supervisor is None
+                    or not self.supervisor.isolated_read
+                ):
+                    raise BrokerError("read_scope", "Expected a dedicated local read task.", 403)
+                locks.enter_context(fence.pin())
                 fence.start(*self.read_binding(task_id))
             if screen and (
                 not self.screen_local_ready()
@@ -1666,6 +1678,7 @@ class Engine:
             self._after_error(task_id, error, locals().get("text", ""))
         finally:
             self.inference_allowed = False
+            locks.close()
             if isinstance(self.model_route, ModelOffer):
                 current = self.store.get(task_id)
                 details = self.store.ledger.details(task_id)
@@ -3680,41 +3693,56 @@ def create_app(
             task_id, "tool.started", {"name": proposal.capability, "tool_call_id": call_ident}
         )
         engine.bridge_calls += 1
-        arguments = dict(proposal.arguments)
-        if proposal.capability.startswith("project."):
-            arguments = projects.bind_scope(settings, arguments)
         fence = engine.read_fence
-        if fence is not None:
-            if proposal.capability != READ or not getattr(request.state, "warm_key", False):
-                raise BrokerError("read_scope", "Read requires the isolated gateway.", 403)
-            fence.proposals.append(dict(call=call_ident, arguments=proposal.arguments.copy()))
-            fence.check(*engine.read_binding(task_id), arguments, call_ident)
-        token = engine.gateway.issue(
-            Grant(
-                task_id=task_id,
-                session_id=task["session_id"],
-                attempt_id=engine.attempt_id,
-                capability=proposal.capability,
-                expires=time.monotonic()
-                + engine.gateway.registrations[proposal.capability].manifest.deadline_ms / 1000,
-            ),
-            arguments,
-            enabled=True,
-        )
         try:
-            result = await engine.gateway.invoke(
-                token, proposal.capability, arguments, enabled=True
+            arguments = dict(proposal.arguments)
+            if proposal.capability.startswith("project."):
+                arguments = projects.bind_scope(settings, arguments)
+            if fence is not None:
+                if proposal.capability != READ or not getattr(request.state, "warm_key", False):
+                    raise BrokerError("read_scope", "Read requires the isolated gateway.", 403)
+                fence.proposals.append(dict(call=call_ident, arguments=proposal.arguments.copy()))
+                fence.check(*engine.read_binding(task_id), arguments, call_ident)
+            token = engine.gateway.issue(
+                Grant(
+                    task_id=task_id,
+                    session_id=task["session_id"],
+                    attempt_id=engine.attempt_id,
+                    capability=proposal.capability,
+                    expires=time.monotonic()
+                    + engine.gateway.registrations[proposal.capability].manifest.deadline_ms / 1000,
+                ),
+                arguments,
+                enabled=True,
             )
-        except asyncio.CancelledError:
-            raise BrokerError("tool_cancelled", "Broker operation was stopped.", 409) from None
-        if (
-            not engine.inference_allowed
-            or engine.active != task_id
-            or engine.inference_key != grant_key
-        ):
-            raise BrokerError("tool_denied", "Tool scope was revoked.", 403)
-        if fence is not None:
-            fence.observe(*engine.read_binding(task_id), arguments, call_ident, result)
+            try:
+                result = await engine.gateway.invoke(
+                    token, proposal.capability, arguments, enabled=True
+                )
+            except asyncio.CancelledError:
+                raise BrokerError("tool_cancelled", "Broker operation was stopped.", 409) from None
+            if (
+                not engine.inference_allowed
+                or engine.active != task_id
+                or engine.inference_key != grant_key
+            ):
+                raise BrokerError("tool_denied", "Tool scope was revoked.", 403)
+            if fence is not None:
+                fence.observe(*engine.read_binding(task_id), arguments, call_ident, result)
+        except BrokerError as error:
+            if fence is not None:
+                fence.failed = True
+                store.event(
+                    task_id,
+                    "tool.completed",
+                    dict(
+                        name=proposal.capability,
+                        status="denied",
+                        code=error.code,
+                        tool_call_id=call_ident,
+                    ),
+                )
+            raise
         result = (
             projects.compact_model_result(proposal.capability, result)
             if proposal.capability.startswith("project.")

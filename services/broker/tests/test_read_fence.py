@@ -114,3 +114,30 @@ def test_invalid_inventory(tmp_path: Path) -> None:
     ):
         with pytest.raises(BrokerError):
             f.inventory(body)
+
+
+def test_file_pinned_across_queue_and_release(tmp_path: Path) -> None:
+    import sys
+
+    if sys.platform != "win32":
+        pytest.skip("Windows share modes")
+    f, t, a, r = case(tmp_path)
+    file = tmp_path / "app.txt"
+    with f.pin():
+        with pytest.raises(OSError):
+            file.rename(tmp_path / "another.txt")
+        f.observe(t, "A", "manifest", a, "one", r)
+        with pytest.raises(OSError):
+            file.write_bytes(r["text"].replace("7402", "0000").encode() + b"\n")
+        f.finish(t, "A", "manifest", "7402 [app.txt]")
+    file.write_bytes(b"new")
+    with pytest.raises(BrokerError):
+        f.finish(t, "A", "manifest", "7402 [app.txt]")
+
+
+def test_failure_latched(tmp_path: Path) -> None:
+    f, t, a, r = case(tmp_path)
+    f.observe(t, "A", "manifest", a, "one", r)
+    f.failed = True
+    with pytest.raises(BrokerError):
+        f.finish(t, "A", "manifest", "7402 [app.txt]")
