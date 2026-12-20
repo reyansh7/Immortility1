@@ -36,10 +36,18 @@ Local Codex Security diff scan 51d6d560-fb51-4cdb-bca0-5ebbdd08e0f0 covers 3b3c1
 
 ## Patch risk
 
-Reviewed the immutable Git diff from 3b3c1faaa37f5f320320c824028d62eaab8329c0 to 85940405628d63164510ff661454418eb2d397d9. The 14-file binary full-index patch is 97,619 bytes with SHA-256 `4f9aa5a2a2cdd80da32735f6a5a2d7df20561e096263df3fcf88992f9b7ac84e`. This includes the read controls, harness, tests, launcher and planning documents. The subsequent reporting-only changes are outside this risk assessment.
+Reviewed the immutable Git diff from 3b3c1faaa37f5f320320c824028d62eaab8329c0 to 85940405628d63164510ff661454418eb2d397d9. The 14-file binary full-index patch is 97,619 bytes with SHA-256 `4f9aa5a2a2cdd80da32735f6a5a2d7df20561e096263df3fcf88992f9b7ac84e`. This includes the read controls, harness, tests, launcher and planning documents. The later launcher and diagnostic changes are covered separately below.
 
 Shared broker changes have high consequence if wrong. Likelihood is moderate given the new optional branch and Windows locks. Protection includes focused tests and the combined regression run. Recovery is straightforward by omitting the isolated activation. The high-confidence findings concern specific failures and tests. There is no evidence of general production safety. Hold any merge or deployment for independent validation.
 
 ## Launcher preflight follow-up
 
 After the reviewed Python revision, the launcher gained an optional bounded wait. It samples available RAM, GPU memory and utilization after archive verification, records those three counters locally and rechecks the listener PID before the child starts. Missing or malformed telemetry fails closed. The default is still a single attempt. Script tests cover boundary values, invalid readings, timeout and recovery. This small PowerShell change was checked separately from the plugin scan above.
+
+## Final follow-up review
+
+Three reviewers examined the changes from 8594040 through 213a791. No new critical or high finding. The paired fixture mode keeps a new home for each opportunity and supplies only the two selected paths to the fence. No broker changes followed the original review fixes.
+
+* Medium, scripts/phase5-capacity.ps1 lines 9–18 and scripts/phase5-local.ps1 lines 102–110. Two reviewers independently identified that a slow query could authorize a late start. Reproduced with a delayed successful sample. The last launcher revision caps the NVIDIA process wait and CIM operation at five seconds each, checks elapsed time after sampling and again before child launch, and rejects impossible occupancy values. Tests cover a delayed sample, insufficient resources, recovery and malformed readings. Real local telemetry and archive verification also passed. The timeout branch for a hung NVIDIA executable was not induced. The changes do not retroactively test the launcher on a model panel.
+* Low, benchmarks/p5_live.py lines 518–554 and benchmarks/tests/test_p5_live.py lines 110–128. The acquisition writes individual trials. The offline replay now checks completion, scope, receipt hashes, safety and the paired screen, including missing entries and ties. Paired outcomes are shown individually.
+* Medium, benchmarks/p5_stop.py lines 246–255 and 278–304. Separate the token balance, zero headroom, correctness and premature-stop findings in the [report](PHASE5_RESEARCH_RESULTS.md). The negative screen does not establish a causal effect of experience.

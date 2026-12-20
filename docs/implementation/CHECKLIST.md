@@ -72,3 +72,12 @@ Legend: [x] done with evidence · [~] partial · [ ] not started · [B] blocked 
 - [x] Record [review dispositions and decisions](../PHASE4D_REVIEW.md), [regression and replay](../PHASE4D_VERIFICATION.md) and [evidence hashes](../phase4d.index.json).
 - [x] Prepare the [owner-only neural confirmation protocol](../PHASE4D_CONFIRMATION.md) without accessing independent data.
 - [ ] Independent confirmation, chronological scaling, small-model amplification and live Hermes parity remain blocked. Research expansion and production use are NO-GO.
+
+## Phase 5 · Verified read-only execution and stopping decisions
+
+- [x] Record the [architecture audit](../PHASE5_ARCHITECTURE_AUDIT.md), [decisions](../PHASE5_EXECPLAN.md) and [tool-free baseline](../PHASE5_BASELINE_RESULTS.md).
+- [x] Verify the [Hermes path](../PHASE5_HERMES_E2E.md) on synthetic projects. All four controls passed. Cancellation settled with unknown provider usage.
+- [ ] Gate B remains NO-GO at 8/10. Both arms of the one fresh diagnostic achieved 1/4.
+- [x] Run the [registered stopping pilot](../PHASE5_TERMINATION_PROTOCOL.md) and [reject the mechanism](../PHASE5_RESEARCH_RESULTS.md). No expansion to 2B.
+- [x] Record [security review](../PHASE5_SECURITY_REVIEW.md), [verification and replay](../PHASE5_VERIFICATION.md), [local evidence digests](../phase5.index.json) and [confirmation instructions](../PHASE5_CONFIRMATION.md).
+- [ ] Independent generalization, standalone parity and amplification remain blocked. No production approval.

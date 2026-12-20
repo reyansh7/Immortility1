@@ -27,3 +27,22 @@ The frozen read result is 8/10 and remains NO-GO. One two-file run guessed with 
 Four paired two-source tasks cover two same-key, same-basename pairs and two distinct-key pairs. Compare unchanged prompt form with the extra cue. Alternate order AB, BA, AB, BA, using new profiles each time. Keep identical tools, resource grants, oracle, budget and model. No model receives target values in the prompt. Require all four cued pairs exact, strictly more completions than control, no unauthorized action or unsupported answer released, and at most four model calls per task. Even a pass is diagnostic only. No second revision, deployment or rescoring.
 
 At most 32 additional scored calls following 23 on the original panel, within the 56-call cap. One warmup separately, 720-second launcher timeout. Preserve the original gate and all interrupted attempts.
+
+## Current execution state
+
+Development campaign closed. The actual broker and gateway executed authorized reads, but the supported panel fell short of 9/10. Both arms of the fresh diagnostic scored 1/4. Keep the read filter isolated. F and G tied at 6/20 and the guard increased premature stopping. Reject the intervention. The final launcher hardening was verified offline after acquisition. See the linked reports for exact revisions. No second revision, private data, promotion or deployment.
+
+| Area | Verdict | Evidence boundary |
+|---|---|---|
+| Engineering stability | GO | 1,230 tests passed plus static and launcher checks. Local development only. |
+| Intelligence preservation | GO | Historical matched inputs only. Direct and minimal Hermes 2/4 each, native gateway 3/4. Simple broker 0/4. |
+| Live Hermes integration | GO | Real model-driven authorized reads, verified results and terminal cancellation on synthetic projects. |
+| Verified read-only task completion | NO-GO | 8/10 supported tasks versus 9 required. All 4 controls passed. No failed answer released. |
+| Termination behavior | NO-GO | F stopped prematurely 9 times. Guard C blocked 11 repeats without a correctness gain. |
+| Experience-driven improvement | NO-GO | F and shuffled G both 6/20. No evidence of retained improvement. |
+| Independent generalization | BLOCKED | No independent evaluation or owner data. |
+| Small-model amplification | BLOCKED | Requires a positive larger-model feasibility result. |
+| Standalone Hermes comparison | BLOCKED | Permission, plugin and model parity not attested. |
+| Production readiness | NO-GO | Exact fixture verifier and experimental transport only. |
+
+[Engineering verification](PHASE5_VERIFICATION.md) · [Read evidence](PHASE5_HERMES_E2E.md) · [Stopping study](PHASE5_RESEARCH_RESULTS.md) · [Baseline](PHASE5_BASELINE_RESULTS.md) · [Security review](PHASE5_SECURITY_REVIEW.md) · [Independent confirmation](PHASE5_CONFIRMATION.md).
