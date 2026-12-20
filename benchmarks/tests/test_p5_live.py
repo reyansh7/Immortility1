@@ -77,3 +77,31 @@ def test_registered_counts_and_controls() -> None:
     assert len(rows) == 14 and len(PANEL) == 4
     assert [len(paths) for _, _, paths in rows] == [1] * 8 + [2] * 2 + [0] * 4
     assert all(path in FILES and path in a and path in q for q, a, paths in rows for path in paths)
+
+
+def test_incomplete_usage_and_cancellation() -> None:
+    from benchmarks.p5_live import accounted, cancelled
+
+    for prompt, completion in [(4096, 1), (0, 1), (42, None), (8, False)]:
+        with pytest.raises(ValueError):
+            accounted(dict(calls=[dict(prompt_tokens=prompt, completion_tokens=completion)]))
+    row = dict(
+        status="cancelled",
+        stopped=True,
+        runs=1,
+        phase=["cancelled"],
+        answer="",
+        deltas=0,
+        receipts=[],
+        usage={"pending_reservations": 0},
+    )
+    assert cancelled(row)
+    for key, val in [
+        ("status", "succeeded"),
+        ("phase", [None]),
+        ("stopped", False),
+        ("receipts", [{}]),
+        ("deltas", 1),
+        ("usage", {"pending_reservations": 1}),
+    ]:
+        assert not cancelled(dict(row, **{key: val}))

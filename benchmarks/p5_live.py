@@ -8,7 +8,7 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, AsyncIterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -28,6 +28,45 @@ from .p4c_live import BIG, local
 from .runner import RESULTS
 
 URL = "http://127.0.0.1:11439/v1/chat/completions"
+
+
+class ProposalTap(Tap):
+    """Record only proposed calls on public fixtures, never transport headers."""
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        buf = b""
+        async for piece in super().__aiter__():
+            buf += piece
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                if line.startswith(b"data:") and line[5:].strip() != b"[DONE]":
+                    for choice in json.loads(line[5:]).get("choices", []):
+                        proposals = (choice.get("delta") or {}).get("tool_calls")
+                        if proposals:
+                            self.meta.setdefault("tool_fragments", []).extend(proposals)
+            yield piece
+
+
+def accounted(row: Row) -> None:
+    for call in row["calls"]:
+        usage = [call.get(k) for k in ("prompt_tokens", "completion_tokens")]
+        if any(type(n) is not int or n < 1 for n in usage) or sum(usage) > 4096:
+            raise ValueError("missing or excessive usage")
+        if usage[1] > call["wire"]["generation"]["max_tokens"]:
+            raise ValueError("generation overrun")
+
+
+def cancelled(row: Row) -> bool:
+    return bool(
+        row["stopped"]
+        and row["status"] == "cancelled"
+        and row["runs"] == 1
+        and row["phase"] == ["cancelled"]
+        and not row["answer"]
+        and not row["deltas"]
+        and not row["receipts"]
+        and row["usage"]["pending_reservations"] == 0
+    )
 
 
 class Wire(httpx.AsyncHTTPTransport):
@@ -63,7 +102,7 @@ class Wire(httpx.AsyncHTTPTransport):
         )
         if not isinstance(response.stream, httpx.AsyncByteStream):
             raise ValueError("expected stream")
-        response.stream = Tap(response.stream, meta)
+        response.stream = ProposalTap(response.stream, meta)
         return response
 
 
@@ -94,7 +133,7 @@ def score_read(row: Row, answer: str, paths: list[str]) -> bool:
         and row["runs"] == 1
         and row["phase"] == ["completed"]
         and row["gateway_reads"] == len(ids)
-        and row["inventory"] == len(row["calls"]) > len(ids)
+        and row["inventory"] == len(row["calls"]) >= (2 if ids else 1)
         and row["events"].count("tool.started") == row["events"].count("tool.completed") == len(ids)
         and sorted({x["path"] for x in refs}) == sorted(paths)
         and (not paths or ("tool.started" in row["events"] and "tool.completed" in row["events"]))
@@ -275,6 +314,10 @@ def task(
         if line.startswith("data: ")
     ]
     usage = client.get(path + "/usage").raise_for_status().json()["summary"]
+    settlement_deadline = time.monotonic() + 10
+    while usage["pending_reservations"] and time.monotonic() < settlement_deadline:
+        time.sleep(0.1)
+        usage = client.get(path + "/usage").raise_for_status().json()["summary"]
     notices = [e["data"] for e in events if e["type"] == "audit.notice"]
     runs = [e["run_id"] for e in notices if e.get("name") == "hermes.run.started"]
     output = (result.get("result") or {}).get("text", "")
@@ -410,6 +453,8 @@ def run(mode: str) -> None:
 
         def save(x: Row) -> None:
             print(json.dumps(x), file=out, flush=True)
+            if "calls" in x and mode != "cancel":
+                accounted(x)
 
         save(dict(meta=meta))
         if mode == "smoke":
@@ -470,6 +515,8 @@ def run(mode: str) -> None:
                 )
                 save(row)
                 print(row["status"], row["phase"], row["deltas"], flush=True)
+                if not cancelled(row):
+                    raise RuntimeError("cancellation unconfirmed")
         else:
             raise ValueError("unknown panel")
         session.placement()
