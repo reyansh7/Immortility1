@@ -100,14 +100,14 @@ try {
     $nv=(Get-Command nvidia-smi.exe).Source
     [GC]::Collect()
     'utc,ram_kib,gpu_mib,total_mib,util_percent' | Set-Content "$base.preflight.csv"
+    $capacityClock=[Diagnostics.Stopwatch]::StartNew()
     Wait-Phase5Capacity -Seconds $WaitSeconds -Sample {
-        $gpu=& $nv --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits
-        if ($LASTEXITCODE) {throw 'GPU telemetry failed'}
-        $ram=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
-        "$([DateTime]::UtcNow.ToString('s')),$ram,$gpu" | Add-Content "$base.preflight.csv"
-        @{Ram=$ram; Gpu=$gpu}
+        $sampleData=Get-Phase5Reading -NvidiaSmi $nv
+        "$([DateTime]::UtcNow.ToString('s')),$($sampleData.Ram),$($sampleData.Gpu)" | Add-Content "$base.preflight.csv"
+        $sampleData
     }
     if ($process.HasExited -or (Get-NetTCPConnection -State Listen -LocalPort 11439).OwningProcess -ne $process.Id) {throw 'listener mismatch'}
+    if ($WaitSeconds -and $capacityClock.Elapsed.TotalSeconds -ge $WaitSeconds) {throw 'capacity deadline exceeded'}
     $child=Start-Process -FilePath $py -ArgumentList $arguments -WorkingDirectory "$PWD" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base.out.log" -RedirectStandardError "$base.err.log"
     $started=Get-Date
     "elapsed,free_ram_kib,gpu_used_mib,gpu_total_mib,gpu_percent"|Set-Content "$base.csv"
@@ -115,9 +115,8 @@ try {
      $t=[int]((Get-Date)-$started).TotalSeconds
      if ($t -gt $limit){if (!$child.HasExited ){ Stop-Process -InputObject $child }
     throw 'elapsed deadline'}
-     $ram=(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory
-     $gpu=& $nv --query-gpu=memory.used,memory.total,utilization.gpu --format=csv,noheader,nounits
-     "$t,$ram,$gpu"|Add-Content "$base.csv"
+     $reading=Get-Phase5Reading -NvidiaSmi $nv
+     "$t,$($reading.Ram),$($reading.Gpu)"|Add-Content "$base.csv"
      $null=$child.WaitForExit(5000)
 }
     $child.WaitForExit()
