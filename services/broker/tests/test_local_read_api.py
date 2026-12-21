@@ -254,3 +254,25 @@ async def test_only_the_reviewed_local_model_may_read_files(local_app):
     reply = await client.post("/v1/tasks", json=request)
     assert reply.status_code == 403, reply.text
     assert not store.tasks(request["session_id"])
+
+
+async def test_a_malformed_tool_call_ends_the_read_task(local_app, monkeypatch):
+    client, engine, store, request = local_app
+    refused = []
+
+    async def scripted(self, content, history):
+        local_route(engine)
+        observe_like_the_broker(engine, "app.txt", "call-1")
+        reply = await client.post(
+            "/inference/v1/capabilities/call",
+            headers={"Authorization": "Bearer " + engine.warm_inference_key},
+            json={"capability": "project.read.v1", "arguments": "not-an-object", "extra": 1},
+        )
+        refused.append(reply.status_code)
+        yield "done"
+
+    monkeypatch.setattr(GatewayRuntime, "run", scripted)
+    done = await run(client, engine, store, request)
+    assert refused == [422]
+    assert done["status"] != "succeeded", done
+    assert not (done.get("result") or {}).get("text")

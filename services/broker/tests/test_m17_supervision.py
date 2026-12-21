@@ -344,7 +344,7 @@ async def test_isolated_read_state_is_deleted_with_the_gateway(supervisor, monke
     monkeypatch.setattr(
         supervisor, "_environment", lambda: dict(plain(), PYTHONPATH=str(supervisor.home))
     )
-    left_over = supervisor.data_dir / "gw-crashed"
+    left_over = supervisor.data_dir / "gw-0badc0de"
     left_over.mkdir()
     (left_over / "state.db").write_text("text from an earlier read")
 
@@ -365,12 +365,101 @@ async def test_isolated_read_state_is_deleted_when_the_gateway_cannot_start(
     supervisor, monkeypatch
 ):
     supervisor.isolated_read = True
+    existed: list[Path] = []
 
     async def refuse(*args, **kwargs):
+        existed.extend(run_states(supervisor))
         raise OSError("cannot spawn")
 
     monkeypatch.setattr(process_owner, "spawn_owned", refuse)
     monkeypatch.setattr(hermes_gateway, "_broker_already_in_job", lambda: False)
     with pytest.raises(OSError):
         await supervisor.start()
+    assert existed and not run_states(supervisor)
+
+
+def fake_hermes_in_run_home(supervisor, monkeypatch) -> None:
+    plain = supervisor._environment
+    monkeypatch.setattr(
+        supervisor, "_environment", lambda: dict(plain(), PYTHONPATH=str(supervisor.home))
+    )
+
+
+async def test_an_ordinary_start_sweeps_what_a_crashed_read_left(supervisor):
+    left_over = supervisor.data_dir / "gw-0badc0de"
+    left_over.mkdir()
+    (left_over / "state.db").write_text("text from an earlier read")
+    unrelated = supervisor.data_dir / "gw-notes"
+    unrelated.mkdir()
+    await supervisor.start()
+    await supervisor.stop()
+    assert not left_over.exists() and unrelated.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="an open handle blocks deletion only on Windows")
+async def test_state_that_cannot_be_deleted_is_never_reported_removed(supervisor, monkeypatch):
+    supervisor.isolated_read = True
+    fake_hermes_in_run_home(supervisor, monkeypatch)
+    left_over = supervisor.data_dir / "gw-0badc0de"
+    left_over.mkdir()
+    with (left_over / "state.db").open("w") as held:
+        held.write("text from an earlier read")
+        await supervisor.start()
+        await supervisor.stop()
+        assert supervisor.last_stop["run_state_removed"] is False
+
+
+async def test_a_cancelled_start_stops_the_child_and_deletes_its_state(supervisor, monkeypatch):
+    supervisor.isolated_read = True
+    fake_hermes_in_run_home(supervisor, monkeypatch)
+    plain = supervisor._new_run_home
+
+    def hanging() -> None:
+        plain()
+        (supervisor.hermes_home / "fake-mode.txt").write_text("hang")
+
+    monkeypatch.setattr(supervisor, "_new_run_home", hanging)
+    starting = asyncio.create_task(supervisor.start())
+    for _ in range(200):
+        if supervisor.process is not None:
+            break
+        await asyncio.sleep(0.05)
+    pid = supervisor.process.pid
+    starting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await starting
+    assert not alive(pid) and supervisor.process is None and supervisor._log is None
     assert not run_states(supervisor)
+
+
+async def test_state_is_deleted_even_if_the_process_will_not_be_reaped(supervisor, monkeypatch):
+    supervisor.isolated_read = True
+    fake_hermes_in_run_home(supervisor, monkeypatch)
+    await supervisor.start()
+    process = supervisor.process
+    real = process_owner.reap
+
+    async def stuck(*args, **kwargs):
+        await real(*args, **kwargs)
+        raise TimeoutError
+
+    monkeypatch.setattr(process_owner, "reap", stuck)
+    with pytest.raises(TimeoutError):
+        await supervisor.stop()
+    assert process.returncode is not None and not run_states(supervisor)
+
+
+def test_the_owner_record_is_kept_when_the_permanent_home_is_new(supervisor, tmp_path):
+    supervisor.home = tmp_path / "not-made-yet"
+    supervisor.process = type("Running", (), {"pid": os.getpid(), "returncode": 0})()
+    supervisor._write_owner_record()
+    assert supervisor._owner_record().is_file()
+    supervisor.process = None
+
+
+def test_an_isolated_read_keeps_temporary_files_with_its_state(supervisor, tmp_path):
+    supervisor._new_run_home()
+    environment = supervisor._environment()
+    for name in ("TEMP", "TMP"):
+        assert Path(environment[name]).is_dir()
+        assert Path(environment[name]).parent == supervisor.run_home

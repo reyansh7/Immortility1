@@ -9,6 +9,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -553,13 +554,21 @@ class GatewaySupervisor:
         """HERMES_HOME of this gateway. An isolated read gets its own, removed when it stops."""
         return self.run_home or self.home
 
-    def _new_run_home(self) -> None:
-        # Hermes keeps messages, tool results and run output under its home. Nothing is
-        # listening when this runs, so a directory found here was left by a crash.
-        for left_over in self.data_dir.glob("gw-*"):
+    def _run_states(self) -> list[Path]:
+        """Every isolated home on disk, whichever gateway made it."""
+        return [p for p in self.data_dir.glob("gw-*") if re.fullmatch("gw-[0-9a-f]{8}", p.name)]
+
+    def _sweep_run_states(self) -> None:
+        # Nothing is listening when this runs, so a home found here was left by a crash or an
+        # earlier stop that could not delete it.
+        for left_over in self._run_states():
             shutil.rmtree(left_over, ignore_errors=True)
+        self.run_home = None
+
+    def _new_run_home(self) -> None:
+        # Hermes keeps messages, tool results and run output under its home.
         run = self.data_dir / ("gw-" + secrets.token_hex(4))
-        run.mkdir(parents=True)
+        (run / "tmp").mkdir(parents=True)
         self.run_home = run
 
     async def _discard_run_home(self) -> None:
@@ -572,7 +581,7 @@ class GatewaySupervisor:
                 self.run_home = None
                 return
             await asyncio.sleep(0.2)
-        # Kept in run_home so that the next stop tries again; the next start also sweeps it.
+        # Kept in run_home so that the next stop tries again; every start also sweeps it.
         logging.getLogger(__name__).warning("Isolated gateway state could not be removed: %s", run)
         self._step("isolated run state could not be removed")
 
@@ -696,8 +705,8 @@ class GatewaySupervisor:
             "COMSPEC": os.environ.get("COMSPEC", root + r"\System32\cmd.exe"),
             "PATHEXT": os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD"),
             "PATH": os.environ.get("PATH", ""),
-            "TEMP": os.environ.get("TEMP", ""),
-            "TMP": os.environ.get("TMP", ""),
+            "TEMP": str(self.run_home / "tmp") if self.run_home else os.environ.get("TEMP", ""),
+            "TMP": str(self.run_home / "tmp") if self.run_home else os.environ.get("TMP", ""),
             "HERMES_HOME": str(self.hermes_home),
             "USERPROFILE": str(self.hermes_home),
             "LOCALAPPDATA": str(self.hermes_home / "AppData" / "Local"),
@@ -738,6 +747,7 @@ class GatewaySupervisor:
             "broker_pid": os.getpid(),
         }
         try:
+            self.home.mkdir(parents=True, exist_ok=True)
             self._owner_record().write_text(json.dumps(record), encoding="utf-8")
         except OSError:
             pass
@@ -797,12 +807,17 @@ class GatewaySupervisor:
         python = self._python()
         self.python = python
         self._step("python")
+        self._sweep_run_states()
         if self.isolated_read:
             self._new_run_home()
         try:
             await self._launch(python, started)
         except BaseException:
-            await self._discard_run_home()
+            # A failed or cancelled start must leave neither a child nor its state behind.
+            try:
+                await self.stop()
+            except Exception:
+                logging.getLogger(__name__).warning("Gateway cleanup failed", exc_info=True)
             raise
 
     async def _launch(self, python: Path, started: float) -> None:
@@ -930,33 +945,35 @@ class GatewaySupervisor:
         self.state = "stopping"
         self.runtime_ready = False
         started = time.perf_counter()
-        gateway, self.gateway = self.gateway, None
-        if gateway is not None:
-            await gateway.shutdown()
-        process, owner = self.process, self.owner
-        self.process = None
-        self.owner = None
-        graceful = False
-        if process is not None:
-            from .process_owner import descendants, reap
-
-            graceful = await self._graceful_stop(process)
-            remaining = descendants(process.pid) if process.returncode is None else []
-            await reap(process, owner)
-            self._clear_owner_record()
-            self.last_stop = {
-                "graceful": graceful,
-                "forced": not graceful,
-                "pid": process.pid,
-                "descendants_at_reap": len(remaining),
-                "stop_ms": round((time.perf_counter() - started) * 1000, 1),
-            }
-            self._step("stopped graceful=" + str(graceful).lower())
-        if self._log is not None:
-            self._log.close()
-            self._log = None
         had_run_state = self.run_home is not None
-        await self._discard_run_home()
-        if had_run_state:
-            self.last_stop["run_state_removed"] = self.run_home is None
+        try:
+            gateway, self.gateway = self.gateway, None
+            if gateway is not None:
+                await gateway.shutdown()
+            process, owner = self.process, self.owner
+            self.process = None
+            self.owner = None
+            graceful = False
+            if process is not None:
+                from .process_owner import descendants, reap
+
+                graceful = await self._graceful_stop(process)
+                remaining = descendants(process.pid) if process.returncode is None else []
+                await reap(process, owner)
+                self._clear_owner_record()
+                self.last_stop = {
+                    "graceful": graceful,
+                    "forced": not graceful,
+                    "pid": process.pid,
+                    "descendants_at_reap": len(remaining),
+                    "stop_ms": round((time.perf_counter() - started) * 1000, 1),
+                }
+                self._step("stopped graceful=" + str(graceful).lower())
+        finally:
+            if self._log is not None:
+                self._log.close()
+                self._log = None
+            await self._discard_run_home()
+            if had_run_state:
+                self.last_stop["run_state_removed"] = not self._run_states()
         self.state = "stopped"

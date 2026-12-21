@@ -2632,6 +2632,13 @@ def create_app(
                 {"error": {"code": "too_large", "message": "Request too large."}}, 413
             )
         response = await call_next(request)
+        if (
+            engine.read_fence is not None
+            and response.status_code >= 400
+            and request.url.path == "/inference/v1/capabilities/call"
+        ):
+            # Every refusal ends a verified read, whichever check made it, malformed included.
+            engine.read_fence.failed = True
         audit.info(
             json.dumps({"route": route, "phase": "responded", "status": response.status_code})
         )
@@ -3705,15 +3712,6 @@ def create_app(
 
     @app.post("/inference/v1/capabilities/call")
     async def agent_tool(proposal: ToolProposal, request: Request) -> dict[str, Any]:
-        try:
-            return await run_agent_tool(proposal, request)
-        except BrokerError:
-            # Every refusal ends a verified read, including those made before its fence is asked.
-            if engine.read_fence is not None:
-                engine.read_fence.failed = True
-            raise
-
-    async def run_agent_tool(proposal: ToolProposal, request: Request) -> dict[str, Any]:
         task_id, grant_key = engine.active, engine.inference_key
         if not task_id or not engine.inference_allowed:
             raise BrokerError("tool_denied", "No active broker tool grant.", 403)
