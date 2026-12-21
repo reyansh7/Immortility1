@@ -839,9 +839,21 @@ def engineering_trials(budget: Budget, stage: str) -> bool:
 
 def revision_trials(budget: Budget) -> None:
     """The single registered revision. Its smoke must match before any trial is scored."""
-    if not any(name.startswith("rev-") for name in budget.attempted):
+    history = journal(budget.path)
+    inputs = next(
+        (
+            e["inputs"]
+            for e in reversed(history)
+            if e["event"] == "frozen" and e["stage"] == "p6rev"
+        ),
+        None,
+    )
+    # A smoke that matched on these exact inputs stands; repeating it could exceed the cap.
+    matched = any(e["event"] == "smoke" and e["inputs"] == inputs for e in history)
+    if not matched and not any(name.startswith("rev-") for name in budget.attempted):
         if not engineering_trials(budget, "p6rev"):
             raise BudgetError("the revision smoke did not match; nothing was scored")
+        budget.log("smoke", inputs=inputs)
     live_trials(budget, revision())
 
 
@@ -955,13 +967,16 @@ def require_frozen(path: Path, stage: str, current: Row) -> None:
     """The comparison runs what the pilot selected from, or what was registered since."""
     if stage == "p6rev":
         # The revision binds to the inputs in force when its first scored trial was attempted.
-        latest = reference = None
+        latest = None
+        attempted: dict[str, Any] = {}
         for event in journal(path):
             if event["event"] == "frozen" and event["stage"] == "p6rev":
                 latest = event["inputs"]
             elif event["event"] == "trial" and event["id"].startswith("rev-"):
-                reference = latest
-                break
+                attempted[event["id"]] = latest
+            elif event["event"] == "void":
+                attempted.pop(event["id"], None)
+        reference = next(iter(attempted.values()), None)
         if reference is not None and reference != current:
             raise BudgetError("frozen inputs changed since they were registered")
     if stage != "p6live":

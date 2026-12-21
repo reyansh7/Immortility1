@@ -189,3 +189,26 @@ def test_the_revision_is_scored_and_reported_apart_from_the_first_campaign(
         p6_report.main(path, prefix)
         report = json.loads(capsys.readouterr().out)
         assert report["summary"]["unique_trials"] == {"extract": 3, "native": 3}
+
+
+def test_a_matched_smoke_is_not_repeated_when_the_first_trial_never_ran(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    launches = {"n": 0}
+
+    @contextmanager
+    def flaky(*args: Any) -> Iterator[Any]:
+        launches["n"] += 1
+        if launches["n"] == 2:  # the smoke is launch 1, the first scored trial is void
+            raise OSError("port in use")
+        with scripted_serve(*args) as context:
+            yield context
+
+    monkeypatch.setattr(p6_live, "serve", flaky)
+    monkeypatch.setattr(p6_live, "revision", revised)
+    monkeypatch.setattr(p6_live, "engineering_cases", gate('gate.txt#/k = "1"'))
+    path = tmp_path / "journal"
+    with pytest.raises(p6_live.BudgetError, match="setup failure"):
+        revision_launch(path)
+    revision_launch(path)
+    assert len(events(path, "engineering")) == 1 and len(events(path, "scored")) == 6

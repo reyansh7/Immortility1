@@ -311,6 +311,10 @@ def test_the_revision_freezes_its_own_inputs(tmp_path: Path) -> None:
     budget.log("frozen", stage="p6rev", inputs={"a": "2"})
     require_frozen(path, "p6rev", {"a": "3"})  # nothing scored yet
     budget.open_trial("rev-01:native")
+    budget.log("void", id="rev-01:native")  # nothing was asked, so nothing is pinned
+    require_frozen(path, "p6rev", {"a": "3"})
+    budget.close_trial()
+    budget.open_trial("rev-01:native")
     budget.close_trial()
     with pytest.raises(RuntimeError, match="frozen"):
         require_frozen(path, "p6rev", {"a": "3"})

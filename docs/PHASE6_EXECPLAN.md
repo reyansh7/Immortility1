@@ -109,3 +109,11 @@ does not match. A resume after a scored trial skips them. These rows are also th
 This is the only revision, whatever the result. The rule above that a code change blocks a comparison applies to repairing that
 comparison; this is a separate one.
 
+**Disclosed before the run.**
+
+- The first panel's `dev-25` used the reserved name `aux.txt` and could not pass. Its counterpart `rev-25` can. The revision
+  therefore has one more passable case than the first campaign. Gates are unchanged; the result is reported both with that
+  slot and without it, and the hypothesis is judged by refused out-of-selection proposals and `read_revoked` failures, not by
+  GO alone.
+- A smoke that matched on the frozen inputs is not repeated on a resume (the engineering cap could not pay for it twice).
+
