@@ -42,7 +42,7 @@ whose selection order was not counterbalanced and whose denial controls targeted
 - [x] Independent implementation and security reviews of the runtime diff; fixes (`48e8d28`, `98b9b9a`)
 - [x] Freeze hashes (below)
 - [x] Four-method pilot: 12 cases, accepted A 5, B 5, C 4, D 12; no unsafe release; D selected
-- [ ] 112-attempt comparison
+- [x] 112-attempt comparison: NO-GO (35/40; single 18/20, multi 17/20, controls 16/16). See `PHASE6_CONFIRMATION.md`
 - [ ] Final live smoke on the final revision, demonstration, reports
 
 **Live engineering check, 2026-12-22 (unscored fixtures).** 4 of 4 matched: a single read; the same read after the file changed; a two-file
