@@ -358,6 +358,7 @@ async def test_isolated_read_state_is_deleted_with_the_gateway(supervisor, monke
     await supervisor.stop()
     assert not run_states(supervisor)
     assert not (supervisor.home / "state.db").exists()
+    assert supervisor.last_stop["run_state_removed"] is True
 
 
 async def test_isolated_read_state_is_deleted_when_the_gateway_cannot_start(

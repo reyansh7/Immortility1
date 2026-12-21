@@ -7,6 +7,7 @@ On 3.13 the source is installed side by side and this client stays idle.
 import asyncio
 import contextlib
 import json
+import logging
 import os
 import secrets
 import shutil
@@ -572,6 +573,7 @@ class GatewaySupervisor:
                 return
             await asyncio.sleep(0.2)
         # Kept in run_home so that the next stop tries again; the next start also sweeps it.
+        logging.getLogger(__name__).warning("Isolated gateway state could not be removed: %s", run)
         self._step("isolated run state could not be removed")
 
     def session(self) -> GatewayRuntime:
@@ -953,5 +955,8 @@ class GatewaySupervisor:
         if self._log is not None:
             self._log.close()
             self._log = None
+        had_run_state = self.run_home is not None
         await self._discard_run_home()
+        if had_run_state:
+            self.last_stop["run_state_removed"] = self.run_home is None
         self.state = "stopped"
