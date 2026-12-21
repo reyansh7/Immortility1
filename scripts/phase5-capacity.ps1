@@ -81,3 +81,15 @@ function Get-Phase6Telemetry {
     }
     [Math]::Floor($Milliseconds / 1000),$values.Ram,$values.Used,$values.Total,$values.Util -join ','
 }
+
+function Start-PhaseChild {
+    param(
+        [Parameter(Mandatory)][string]$FilePath,
+        [Parameter(Mandatory)][string]$ArgumentList,
+        [Parameter(Mandatory)][string]$OutputBase
+    )
+    $child=Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WorkingDirectory "$PWD" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$OutputBase.out.log" -RedirectStandardError "$OutputBase.err.log"
+    # Windows PowerShell drops ExitCode for a redirected child unless its handle is held.
+    $null=$child.Handle
+    $child
+}

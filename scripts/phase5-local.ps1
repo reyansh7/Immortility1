@@ -122,7 +122,7 @@ try {
     $previousTelemetry=$env:IMMORTILITY_P6_TELEMETRY
     try {
         if ($plan.Monitor) { $env:IMMORTILITY_P6_TELEMETRY=$telemetry }
-        $child=Start-Process -FilePath $py -ArgumentList $plan.Arguments -WorkingDirectory "$PWD" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base.out.log" -RedirectStandardError "$base.err.log"
+        $child=Start-PhaseChild -FilePath $py -ArgumentList $plan.Arguments -OutputBase $base
     } finally {
         if ($plan.Monitor) { $env:IMMORTILITY_P6_TELEMETRY=$previousTelemetry }
     }

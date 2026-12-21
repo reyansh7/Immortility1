@@ -60,4 +60,13 @@ foreach ($case in @(
     catch { if ($_.Exception.Message -ne $case.Reason) { throw }; $rejected = $true }
     if (!$rejected) { throw "Expected $($case.Reason)" }
 }
+# A redirected child must still report how it ended.
+$capture = Join-Path ([IO.Path]::GetTempPath()) "p6-child-$PID"
+foreach ($code in 0,3) {
+    $child = Start-PhaseChild -FilePath (Join-Path $PSHOME 'powershell.exe') `
+        -ArgumentList "-NoProfile -Command exit $code" -OutputBase $capture
+    if (!$child.WaitForExit(30000)) { throw 'Child did not end' }
+    if ($child.ExitCode -ne $code) { throw "Lost exit code $code" }
+}
+Remove-Item -LiteralPath "$capture.out.log","$capture.err.log" -Confirm:$false
 'Capacity checks passed'
