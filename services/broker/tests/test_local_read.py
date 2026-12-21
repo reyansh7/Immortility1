@@ -128,3 +128,19 @@ def test_quoted_json_strings_are_not_subtracted() -> None:
     )
     text, status = render(q, resolve_fields(q, files))
     assert status == "partial" and text.endswith("difference = UNKNOWN")
+
+
+def test_the_prompt_never_prints_a_field_as_a_path() -> None:
+    q = task(
+        selected=["a/file.json", "b/file.txt"],
+        fields=[
+            {"source": "file.json", "keys": ["service", "workers"]},
+            {"source": "file.txt", "keys": ["workers"]},
+        ],
+    )
+    content = q.as_task().content
+    for path in q.selected:
+        assert f"{path}#" not in content
+    assert 'file "a/file.json", key "service/workers"' in content
+    assert 'file "b/file.txt", key "workers"' in content
+    assert "file, then #/, then the key" in content
