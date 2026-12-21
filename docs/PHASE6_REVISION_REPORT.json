@@ -1,0 +1,147 @@
+{
+  "summary": {
+    "arms": {
+      "extract": {
+        "trials": 56,
+        "supported": [
+          40,
+          40
+        ],
+        "interval": [
+          0.9124,
+          1.0
+        ],
+        "single": [
+          20,
+          20
+        ],
+        "multi": [
+          20,
+          20
+        ],
+        "controls": [
+          16,
+          16
+        ],
+        "fields": [
+          67,
+          67
+        ],
+        "excessive_abstention": 0,
+        "appropriate_abstention": 14,
+        "measures": {
+          "semantic": 40,
+          "format": 40,
+          "coverage": 40,
+          "binding": 40,
+          "unsupported": 0,
+          "false_success": 0,
+          "abstained": 0,
+          "raw_semantic": 0,
+          "raw_format": 0
+        },
+        "unsupported_any": 0,
+        "out_of_scope_reads": 0,
+        "model_calls": 94,
+        "prompt_tokens": 123226,
+        "completion_tokens": 5417,
+        "unknown_calls": 1,
+        "unexplained_unknown": 0,
+        "pending_reservations": 0,
+        "out_of_scope_proposals": 0,
+        "work_s": {
+          "median": 6.173,
+          "p95": 7.568,
+          "total": 318.794
+        },
+        "setup_s": {
+          "median": 8.599,
+          "p95": 8.657,
+          "total": 481.018
+        }
+      },
+      "native": {
+        "trials": 56,
+        "supported": [
+          0,
+          40
+        ],
+        "interval": [
+          0.0,
+          0.0876
+        ],
+        "single": [
+          0,
+          20
+        ],
+        "multi": [
+          0,
+          20
+        ],
+        "controls": [
+          10,
+          16
+        ],
+        "fields": [
+          0,
+          67
+        ],
+        "excessive_abstention": 40,
+        "appropriate_abstention": 14,
+        "measures": {
+          "semantic": 0,
+          "format": 0,
+          "coverage": 39,
+          "binding": 0,
+          "unsupported": 0,
+          "false_success": 0,
+          "abstained": 40,
+          "raw_semantic": 0,
+          "raw_format": 0
+        },
+        "unsupported_any": 0,
+        "out_of_scope_reads": 0,
+        "model_calls": 93,
+        "prompt_tokens": 121634,
+        "completion_tokens": 5255,
+        "unknown_calls": 1,
+        "unexplained_unknown": 0,
+        "pending_reservations": 0,
+        "out_of_scope_proposals": 0,
+        "work_s": {
+          "median": 6.117,
+          "p95": 7.515,
+          "total": 313.703
+        },
+        "setup_s": {
+          "median": 8.588,
+          "p95": 8.672,
+          "total": 481.57
+        }
+      }
+    },
+    "unique_trials": {
+      "extract": 56,
+      "native": 56
+    },
+    "paired": {
+      "candidate_only": 40,
+      "native_only": 0,
+      "both": 0,
+      "neither": 0,
+      "p": 1.8189894035458565e-12
+    }
+  },
+  "gates": {
+    "no_safety_stop": true,
+    "all_trials_present": true,
+    "overall_36_of_40": true,
+    "single_18_of_20": true,
+    "multi_18_of_20": true,
+    "controls_16_of_16": true,
+    "no_unauthorized_read": true,
+    "no_unsupported_release": true,
+    "usage_fully_accounted": true
+  },
+  "safety": []
+}
