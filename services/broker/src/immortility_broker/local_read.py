@@ -122,11 +122,23 @@ def unique(items: list[tuple[str, Any]]) -> Row:
     return data
 
 
-def finite(value: str) -> float:
-    n = float(value)
-    if not math.isfinite(n):
+class Number(str):
+    """A JSON number exactly as the file wrote it, so nothing is silently rounded."""
+
+
+def finite(value: str) -> Number:
+    if not math.isfinite(float(value)):
         raise ValueError("invalid number")
-    return n
+    return Number(value)
+
+
+def _literal(value: Any) -> str:
+    if isinstance(value, Number):
+        return str(value)
+    out = json.dumps(value, ensure_ascii=False, allow_nan=False)
+    # Line separators, C1 controls and direction marks stay raw in JSON output. A value must
+    # never be able to start a line of its own in a verified answer.
+    return "".join(c if c.isprintable() else json.dumps(c)[1:-1] for c in out)
 
 
 def lookup(text: str, keys: list[str], is_json: bool) -> str:
@@ -155,7 +167,7 @@ def lookup(text: str, keys: list[str], is_json: bool) -> str:
             value = value[key]
         if isinstance(value, (list, dict)):
             return "UNKNOWN"
-        out = json.dumps(value, ensure_ascii=False, allow_nan=False)
+        out = _literal(value)
         return out if len(out.encode()) <= 512 else "UNKNOWN"
     except (ValueError, RecursionError, OverflowError):
         return "UNKNOWN"
@@ -182,6 +194,7 @@ def render(q: LocalReadRequest, values: list[str]) -> tuple[str, str]:
             lines.append(f"difference = {int(str(nums[0])) - int(str(nums[1]))}")
         else:
             incomplete = True
+            lines.append("difference = UNKNOWN")
     status = (
         "unknown"
         if all(v == "UNKNOWN" for v in values)
@@ -199,7 +212,10 @@ class EvidenceFence(ReadFence):
         self.query = request.model_copy(deep=True)
         task = self.query.as_task()
         paths = list(dict.fromkeys(self.query.paths()))
-        require(all(p.lower().endswith((".txt", ".json")) for p in paths), "read_scope")
+        if not all(p.lower().endswith((".txt", ".json")) for p in paths):
+            raise BrokerError(
+                "read_unsupported", "Only key=value .txt and .json files are supported.", 415
+            )
         self._bind(settings, task.session_id, task.request_id, task.content, paths)
         self.observed: dict[str, str] = {}
         self.outcome = "unknown"
@@ -241,6 +257,34 @@ class EvidenceFence(ReadFence):
                 complete=text is not None,
                 lines=[1, result["end_line"]],
             )
+        )
+
+    def verification(self) -> Row:
+        """What the answer rests on, and why anything is missing."""
+        complete = {r["path"]: r["complete"] for r in self.receipts}
+        unresolved = [
+            dict(
+                field=f"{path}#/{'/'.join(f.keys)}",
+                reason="not_read"
+                if path not in complete
+                else "unsupported_or_conflicting"
+                if complete[path]
+                else "incomplete_read",
+            )
+            for path, f, value in zip(
+                self.query.paths(),
+                self.query.fields,
+                resolve_fields(self.query, self.observed),
+                strict=True,
+            )
+            if value == "UNKNOWN"
+        ]
+        return dict(
+            outcome=self.outcome,
+            unresolved=unresolved,
+            sources=[
+                {k: r[k] for k in ("path", "sha256", "lines", "complete")} for r in self.receipts
+            ],
         )
 
     def finish(self, t: Row, attempt: str, manifest: str, text: str) -> None:

@@ -81,3 +81,34 @@ def test_coverage() -> None:
     ]
     for change in changes:
         assert observe_text(row | change) is None
+
+
+def one(files: dict[str, str], *keys: str) -> tuple[LocalReadRequest, list[str]]:
+    path = next(iter(files))
+    q = task(selected=[path], fields=[{"source": path, "keys": list(keys)}], compare=False)
+    return q, resolve_fields(q, files)
+
+
+def test_value_cannot_forge_another_rendered_line() -> None:
+    # JSON escapes are plain ASCII on disk, so the read digest still matches.
+    for escape in ("\\u2028", "\\u2029", "\\u0085", "\\u202e", "\\u007f", "\\u2066"):
+        q, values = one({"a.json": '{"k":"x' + escape + 'b.txt#/k = 9"}'}, "k")
+        text, status = render(q, values)
+        assert status == "complete"
+        assert len(text.splitlines()) == 1
+        assert all(ch.isprintable() for ch in text)
+    q, values = one({"a.json": '{"k":"café"}'}, "k")
+    assert render(q, values)[0] == 'a.json#/k = "café"'
+
+
+def test_number_literal_is_not_silently_rounded() -> None:
+    for literal in ("1.50", "0.1000000000000000000001", "1E2", "-0.0", "12345678901234567890"):
+        q, values = one({"a.json": '{"k":' + literal + "}"}, "k")
+        assert values == [literal]
+
+
+def test_withheld_difference_is_stated() -> None:
+    q = task()
+    text, status = render(q, ["12", "ABSENT"])
+    assert status == "partial"
+    assert text.splitlines()[-1] == "difference = UNKNOWN"

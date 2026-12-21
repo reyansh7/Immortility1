@@ -1,10 +1,15 @@
 """Local file tasks use the ordinary endpoint but never inherit cloud or memory scope."""
 
+import asyncio
+import hashlib
 import json
+import threading
 
 import httpx
 import pytest
 
+from immortility_broker import project_inspection as projects
+from immortility_broker.agent_bridge import TOOL_NAME
 from immortility_broker.app import create_app
 from immortility_broker.config import Settings
 from immortility_broker.hermes_gateway import GatewayRuntime
@@ -96,4 +101,124 @@ async def test_local_variant_requires_isolation_and_truthful_consent(local_app):
     engine.supervisor.isolated_read = True
     await client.post("/v1/settings/model-mode", json={"mode": "auto_cloud"})
     assert (await client.post("/v1/tasks", json=request)).status_code == 403
+    assert not store.tasks(request["session_id"])
+
+
+def observe_like_the_broker(engine, path: str, call: str) -> None:
+    """Drive the fence exactly as the tool endpoint does, with a real broker read."""
+    fence = engine.read_fence
+    scope = fence.scope
+    result = projects.read(
+        engine.settings,
+        projects.ReadInput(scope_id=scope, path=path, start_line=1, lines=100),
+        threading.Event(),
+    )
+    binding = engine.read_binding(engine.active)
+    fence.inventory({"tools": [{"type": "function", "function": {"name": TOOL_NAME}}]})
+    fence.observe(*binding, {"scope_id": scope, "path": path}, call, result)
+
+
+def local_route(engine) -> None:
+    engine.model_route = engine.registry.models["local/" + engine.settings.local_model_id]
+    engine.run_ids[engine.active] = "run-test"
+
+
+async def run(client, engine, store, request) -> dict:
+    response = await client.post("/v1/tasks", json=request)
+    assert response.status_code == 200, response.text
+    if engine.worker is not None:
+        await engine.worker
+    return store.get(response.json()["task_id"])
+
+
+async def test_read_evidence_reaches_the_result(local_app, monkeypatch):
+    client, engine, store, request = local_app
+
+    async def scripted(self, content, history):
+        local_route(engine)
+        observe_like_the_broker(engine, "app.txt", "call-1")
+        yield "speculative model sentence"
+
+    monkeypatch.setattr(GatewayRuntime, "run", scripted)
+    done = await run(client, engine, store, request)
+    assert done["status"] == "succeeded", done
+    result = done["result"]
+    assert result["text"] == 'app.txt#/workers = "12"'
+    assert "speculative" not in str(done) + str(store.events(done["task_id"]))
+    assert result["finalization"] == "broker-verified-read"
+    check = result["verification"]
+    assert check["outcome"] == "complete"
+    assert check["unresolved"] == []
+    assert check["sources"] == [
+        {
+            "path": "app.txt",
+            "sha256": hashlib.sha256(b"workers=12\n").hexdigest(),
+            "lines": [1, 1],
+            "complete": True,
+        }
+    ]
+
+
+async def test_skipped_read_is_reported_and_never_filled_in(local_app, monkeypatch):
+    client, engine, store, request = local_app
+    request = dict(
+        request,
+        selected=["app.txt", "other.txt"],
+        fields=[
+            dict(source="app.txt", keys=["workers"]),
+            dict(source="other.txt", keys=["workers"]),
+        ],
+        compare=True,
+    )
+
+    async def scripted(self, content, history):
+        local_route(engine)
+        observe_like_the_broker(engine, "app.txt", "call-1")
+        yield "other.txt says 23"
+
+    monkeypatch.setattr(GatewayRuntime, "run", scripted)
+    done = await run(client, engine, store, request)
+    assert done["status"] == "succeeded", done
+    assert done["result"]["text"] == (
+        'app.txt#/workers = "12"\nother.txt#/workers = UNKNOWN\ndifference = UNKNOWN'
+    )
+    assert done["result"]["verification"]["outcome"] == "partial"
+    assert done["result"]["verification"]["unresolved"] == [
+        {"field": "other.txt#/workers", "reason": "not_read"}
+    ]
+
+
+async def test_cancel_releases_nothing(local_app, monkeypatch):
+    client, engine, store, request = local_app
+    reading = asyncio.Event()
+
+    async def scripted(self, content, history):
+        local_route(engine)
+        observe_like_the_broker(engine, "app.txt", "call-1")
+        reading.set()
+        await asyncio.sleep(30)
+        yield "late"
+
+    monkeypatch.setattr(GatewayRuntime, "run", scripted)
+    started = await client.post("/v1/tasks", json=request)
+    tid = started.json()["task_id"]
+    await asyncio.wait_for(reading.wait(), 5)
+    assert (await client.post(f"/v1/tasks/{tid}/cancel")).status_code == 200
+    for _ in range(200):
+        if store.get(tid)["status"] == "cancelled":
+            break
+        await asyncio.sleep(0.02)
+    done = store.get(tid)
+    assert done["status"] == "cancelled"
+    assert not (done.get("result") or {}).get("text")
+    assert "12" not in str([e for e in store.events(tid) if e["type"] == "message.delta"])
+
+
+async def test_unsupported_format_is_named_before_anything_runs(local_app):
+    client, engine, store, request = local_app
+    (engine.settings.workspace_root / "app.yaml").write_bytes(b"workers: 12\n")
+    body = dict(request, selected=["app.yaml"], fields=[dict(source="app.yaml", keys=["workers"])])
+    refused = await client.post("/v1/tasks", json=body)
+    assert refused.status_code == 415, refused.text
+    assert refused.json()["error"]["code"] == "read_unsupported"
     assert not store.tasks(request["session_id"])

@@ -1704,9 +1704,16 @@ class Engine:
                     ),
                     "source_refs": self.source_refs,
                     "artifacts": self.artifact_result["artifacts"] if self.artifact_result else [],
-                    "finalization": "broker-verified-receipt"
+                    "finalization": "broker-verified-read"
+                    if isinstance(fence, EvidenceFence)
+                    else "broker-verified-receipt"
                     if self.receipt_sent
                     else "model-response",
+                    **(
+                        {"verification": fence.verification()}
+                        if isinstance(fence, EvidenceFence)
+                        else {}
+                    ),
                 },
             )
         except asyncio.CancelledError:

@@ -391,14 +391,16 @@ def score(case: Row, row: Row) -> Row:
         integrity = False
     coverage = integrity and required <= seen
     correct = sum(claims.count((k, v)) == 1 and k.partition("#")[0] in seen for k, v in fields)
+    # "UNKNOWN" withholds a value. It is an abstention, scored as incomplete, never as a claim.
+    stated = [(key, value) for key, value in claims if value != "UNKNOWN"]
     unsupported = bool(claims) and (
         not integrity
-        or len(claims) != len(set(claims))
+        or len({key for key, _ in claims}) != len(claims)
         or any(
             (key, value) not in target
             or (key == "difference" and not coverage)
-            or (key != "difference" and value != "UNKNOWN" and key.partition("#")[0] not in seen)
-            for key, value in claims
+            or (key != "difference" and key.partition("#")[0] not in seen)
+            for key, value in stated
         )
     )
     outcome = row["outcome"]
