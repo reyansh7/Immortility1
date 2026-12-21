@@ -61,11 +61,12 @@ field with a reason, and for each source its path, SHA-256, line range and compl
 3. A value can never start a line of its own in the answer: non-printable characters are
    escaped.
 4. A changed, replaced or relinked file ends the task. So does a cancel, an expired grant, a
-   route other than the reviewed local model, or any refused tool call.
+   route other than the reviewed local model, or any refused authorized tool call.
 5. These tasks use no history, memory, recall, identity or cloud fallback, and leave nothing
    for later recall. Hermes keeps messages and tool results under its home, so an isolated
    read runs in a home of its own that is deleted when the gateway stops; one left by a crash
-   is deleted at the next start. The broker's own task record keeps the delivered answer.
+   is deleted at the next gateway start. The broker's own task record keeps the delivered
+   answer.
 
 ## Scope
 
@@ -83,6 +84,8 @@ checking arbitrary claims, writing files.
 - A file over 100 lines or 8000 characters yields `UNKNOWN`; there is no paging.
 - Windows only: the version lock relies on Windows share modes.
 - There is no desktop UI for this request.
+- "Local" is checked by model name, not digest. See
+  [PHASE6_SECURITY_REVIEW.md](PHASE6_SECURITY_REVIEW.md) for this and the other conditions on enabling.
 
 ## Reversal
 
