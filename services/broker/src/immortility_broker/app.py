@@ -55,7 +55,7 @@ from .direct_chat import DirectChat, chat_plan
 from .pointer import MoveCursorRequest, move_cursor, parse_pointer_command
 from .pointer import describe as describe_pointer
 from .providers import LOCAL_CONTEXT_TOKENS
-from .hermes_gateway import GatewaySupervisor, authorize_call
+from .hermes_gateway import GatewayRuntime, GatewaySupervisor, authorize_call
 from .memory_v1 import MemoryStore
 from .simulated import SimulatedRoute, SimulatedUpstream
 from .permission_policy import govern
@@ -116,6 +116,7 @@ from .config import ROOT
 from .mcp_bridge import call_add, discover
 from .agent_bridge import ToolProposal, APPROVED_CAPABILITIES
 from .read_fence import ReadFence, READ
+from .local_read import EvidenceFence, LocalReadRequest
 from .artifacts import Artifacts, ReportInput, ReportOutput
 from .research import PublicResearch, ResearchInput, ResearchOutput, model_evidence
 from . import project_inspection as projects
@@ -1062,6 +1063,8 @@ class Engine:
             # provider tokens. A short inspection still needs room for the answer.
             self.token_cap = max(self.token_cap, 24000)
             self.call_limit = min(max(self.call_limit, 5), self.settings.model_call_cap)
+            if isinstance(self.read_fence, EvidenceFence):
+                self.call_limit = min(self.call_limit, 4)
         self.attempt_id = self.store.ledger.begin(task_id, self.token_cap, self.call_limit, route)
         self.store.budget(task_id, self.token_cap, self.call_limit, timeout_s)
         self.inference_key = secrets.token_urlsafe(32)
@@ -1088,7 +1091,29 @@ class Engine:
             self.gateway.registrations[READ].manifest.model_dump_json(),
         )
 
-    async def execute(self, task: dict[str, Any]) -> None:
+    def local_read_supervisor(self) -> GatewaySupervisor:
+        sup = self.supervisor
+        if (
+            sup is None
+            or not sup.isolated_read
+            or not sup.runtime_ready
+            or sup.state != "ready"
+            or sup.gateway is None
+            or not self.settings.hermes_0232_gateway
+            or not self.settings.project_read_enabled
+            or self.settings.workspace_root is None
+            or not self.settings.typed_tool_schemas_enabled
+            or not self.settings.local_model_enabled
+            or self.settings.allow_paid_inference
+            or self.settings.simulated_inference
+            or self.registry.selection().mode != "local_qwen"
+        ):
+            raise BrokerError("read_scope", "An isolated local read gateway is required.", 403)
+        return sup
+
+    async def execute(
+        self, task: dict[str, Any], *, read_runtime: GatewayRuntime | None = None
+    ) -> None:
         self.attempt_id = uid()
         self.usage = None
         task_id = task["task_id"]
@@ -1096,7 +1121,8 @@ class Engine:
         screen = task["input"].get("origin") == "screen"
         if screen:
             content = screen_prompt(content)
-        local_choice = None if screen else self.local_choice(content)
+        verified_read = isinstance(self.read_fence, EvidenceFence)
+        local_choice = None if screen or verified_read else self.local_choice(content)
         approved = [] if screen else task["input"].get("allowed_capabilities", [])
         voice = task["input"].get("source") == "voice"
         plan = classify(content)
@@ -1126,7 +1152,7 @@ class Engine:
         )
         self.tool_evidence = []
         self.answer_complete = False
-        if self.memory is not None and not screen:
+        if self.memory is not None and not screen and not verified_read:
             # P3: the user's own statements ("my X is Y", "remember that ...", "forget ...")
             # are captured with this task as provenance before any model sees the turn.
             with contextlib.suppress(BrokerError):
@@ -1149,7 +1175,7 @@ class Engine:
                             "category": item.get("category"),
                         },
                     )
-        identity = asks_identity(content) and local_choice is None
+        identity = not verified_read and asks_identity(content) and local_choice is None
         # D24: pointed-at screen text never reaches an agent runtime (Hermes has tools);
         # it gets a tool-free direct chat on the local route, or is refused below.
         screen_direct = screen and self.direct_simple_chat and not self.settings.simulated_inference
@@ -1189,6 +1215,9 @@ class Engine:
                 offer.route_id,
             )
             self.runtime = DirectChat(self.settings, offer)
+        elif verified_read:
+            # Never use the default factory's non-gateway fallback for private files.
+            self.runtime = read_runtime
         else:
             self.runtime = None if local_choice or delegate or edit or identity else self.factory()
         if isinstance(self.runtime, Hermes) or getattr(
@@ -1221,6 +1250,10 @@ class Engine:
         try:
             self.store.state(task_id, "running")
             fence = self.read_fence
+            if verified_read:
+                sup = self.local_read_supervisor()
+                if read_runtime is None or read_runtime.gateway is not sup.gateway:
+                    raise BrokerError("read_scope", "Read gateway changed.", 403)
             if fence is not None:
                 if (
                     screen
@@ -1380,7 +1413,7 @@ class Engine:
             )
             # D24: a screen turn is self-contained: no history, notes, recall, facts or
             # memory context (pointed-at text must not pull private context into the prompt).
-            isolated = public_task or screen
+            isolated = public_task or screen or verified_read
             history = (
                 []
                 if isolated
@@ -1559,6 +1592,20 @@ class Engine:
                         await consume(self.runtime.run(prompted, history))
             if self.provider_error:
                 raise self.provider_error
+            if verified_read:
+                self.local_read_supervisor()
+                if (
+                    not self.inference_allowed
+                    or self.active != task_id
+                    or self.model_route is None
+                    or self.model_route.provider != "local"
+                    or task_id not in self.run_ids
+                    or any(
+                        e["type"] == "tool.completed" and e["data"].get("status") == "denied"
+                        for e in self.store.events(task_id)
+                    )
+                ):
+                    raise BrokerError("read_revoked", "Read delivery was not confirmed.", 403)
             if fence is not None:
                 fence.finish(*self.read_binding(task_id), fence.proposal)
                 text = fence.proposal
@@ -1622,9 +1669,9 @@ class Engine:
                     },
                 )
                 return
-            if not screen:  # screen text never becomes recall or memory
+            if not screen and not verified_read:  # local-only inputs stay out of recall
                 self.store.remember(task["session_id"], task_id, memory)
-            if self.memory is not None and not public_task and not screen:
+            if self.memory is not None and not public_task and not screen and not verified_read:
                 with contextlib.suppress(BrokerError):
                     # Episodic: what was asked and which verified tools ran. Model prose is
                     # never stored as a fact.
@@ -2709,11 +2756,32 @@ def create_app(
         return store.tasks(session_id)
 
     @app.post("/v1/tasks")
-    async def create(request: TaskRequest) -> dict[str, Any]:
-        validate_request = request.model_dump()
+    async def create(request: TaskRequest | LocalReadRequest) -> dict[str, Any]:
         from .contracts import validate
 
-        validate("task-request", validate_request)
+        read_request = None
+        read_json = None
+        if isinstance(request, LocalReadRequest):
+            engine.local_read_supervisor()
+            read_request = request
+            read_json = request.model_dump_json()
+            request = read_request.as_task()
+            if (
+                request.cloud_consent is not False
+                or request.allowed_capabilities != [READ]
+                or request.source != "text"
+                or request.origin != "typed"
+                or request.requested_artifacts != "none"
+            ):
+                raise BrokerError("read_scope", "Invalid local read scope.", 403)
+        else:
+            if (
+                engine.supervisor
+                and engine.supervisor.isolated_read
+                and (engine.read_fence is None or isinstance(engine.read_fence, EvidenceFence))
+            ):
+                raise BrokerError("read_scope", "Only a local read task is allowed here.", 403)
+            validate("task-request", request.model_dump())
         if request.origin == "screen":
             if request.allowed_capabilities or request.source != "text":
                 raise BrokerError("tool_denied", "Screen text cannot request tools.", 403)
@@ -2805,7 +2873,8 @@ def create_app(
         # Admission precedes research egress, persistence, delegation and voice.
         # The inference check remains necessary for subsequently retrieved data.
         guard_secret_egress(
-            [{"content": request.content}],
+            [{"content": request.content}]
+            + ([{"content": read_json}] if read_json is not None else []),
             [
                 key.get_secret_value()
                 for key in (
@@ -2821,8 +2890,12 @@ def create_app(
             "SELECT body,request FROM tasks WHERE request_id=?", (request.request_id,)
         ).fetchone()
         if existing:
-            task, _ = store.create(request)
+            task, _ = store.create(request, local_read_json=read_json)
             return task
+        if read_request is not None and (
+            engine.read_fence is not None or store.tasks(request.session_id)
+        ):
+            raise BrokerError("read_scope", "Read tasks require a fresh session and gateway.", 409)
         if engine.active:
             raise BrokerError("busy", "One conversation can run at a time; stop it first.", 429)
         if request.source != "voice" and voice.state in {
@@ -2831,7 +2904,12 @@ def create_app(
             "THINKING",
         }:
             raise BrokerError("voice_busy", "Stop the current voice turn before sending text.", 429)
-        task, _ = store.create(request, model_selection=engine.registry.selection().model_dump())
+        fence = EvidenceFence(settings, read_request) if read_request is not None else None
+        task, _ = store.create(
+            request,
+            model_selection=engine.registry.selection().model_dump(),
+            local_read_json=read_json,
+        )
         local = engine.local_choice(request.content) is not None
         selected_mode = ModelSelection.model_validate(task["input"]["model_selection"]).mode
         local_model_ready = selected_mode == "local_qwen" and settings.local_model_enabled
@@ -2889,9 +2967,13 @@ def create_app(
             # Fixture only: the canary asks for fresh approval before any tool call in this
             # task. This only adds a gate; it never widens what the task may call.
             engine.require_tool_approval.add(task["task_id"])
+        read_runtime = None
+        if fence is not None:
+            read_runtime = engine.local_read_supervisor().session()
+            engine.read_fence = fence
         store.state(task["task_id"], "queued")
         engine.active, engine.calls, engine.provider_error = task["task_id"], 0, None
-        engine.worker = asyncio.create_task(engine.execute(task))
+        engine.worker = asyncio.create_task(engine.execute(task, read_runtime=read_runtime))
         return store.get(task["task_id"])
 
     @app.get("/v1/tasks/{task_id}")
@@ -4045,6 +4127,10 @@ def create_app(
                 },
             )
         route = engine.model_route
+        if isinstance(engine.read_fence, EvidenceFence):
+            engine.local_read_supervisor()
+            if route.provider != "local" or route.model_id != settings.local_model_id:
+                raise BrokerError("read_scope", "Read inference is local only.", 403)
         if settings.simulated_inference != isinstance(route, SimulatedRoute):
             raise BrokerError("inference_closed", "Inference mode changed during the task.", 403)
         if route.provider == "local" and not local_reserved:

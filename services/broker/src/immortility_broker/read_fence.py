@@ -34,15 +34,21 @@ class ReadFence:
         files: dict[str, str],
         answer: str,
     ):
+        require(bool(answer.strip()))
+        self.files = files.copy()
+        self.answer = answer
+        self._bind(settings, session, request, content, list(files))
+
+    def _bind(
+        self, settings: Settings, session: str, request: str, content: str, paths: list[str]
+    ) -> None:
         self.settings = settings
         root = settings.workspace_root
-        require(root is not None and bool(answer.strip()))
+        require(root is not None)
         assert root is not None
         self.scope = projects.identity(root)
-        self.files = files.copy()
-        self.versions = {p: self.version(p) for p in files}
+        self.versions = {p: self.version(p) for p in paths}
         self.session, self.request, self.content = session, request, content
-        self.answer = answer
         self.expires = time.monotonic() + 150
         self.binding: tuple[str, str, str] | None = None
         self.receipts: list[Row] = []
@@ -109,7 +115,7 @@ class ReadFence:
         require(
             args.get("scope_id") == self.scope
             and isinstance(args.get("path"), str)
-            and args["path"] in self.files
+            and args["path"] in self.versions
             and args.get("start_line", 1) == 1
             and set(args) <= {"scope_id", "path", "start_line", "lines"},
             "read_scope",
