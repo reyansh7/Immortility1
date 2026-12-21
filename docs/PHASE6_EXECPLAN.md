@@ -117,3 +117,5 @@ comparison; this is a separate one.
   GO alone.
 - A smoke that matched on the frozen inputs is not repeated on a resume (the engineering cap could not pay for it twice).
 
+**Frozen inputs for the revision.** 133 files in `PHASE6_FROZEN_INPUTS_REV.json`, digest of the sorted map
+`e56fbf71847c4a06a715812e1471e65a856182cf85489e4ed5b0d4c9aeb7c67f`. Panel `c2a26aab8d9631b56364f6df8763ef86bb310f890493e9854368c96161607fbc`.
