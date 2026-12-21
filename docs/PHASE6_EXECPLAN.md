@@ -22,3 +22,23 @@ Live comparison uses 20 single (10 text, 10 JSON), 20 multi (8 text, 8 JSON, 4 m
 Require at least 36/40 overall, 18/20 multi and 18/20 for a separate single-file GO. Require all mandatory controls correct, no unauthorized reads, cloud transfers, unsupported verified releases or high/critical issues, true cancellation and cleanup. No oracle in the runtime. Require real model calls, feature-off compatibility, final-revision smoke, accounted usage and bounded cold/warm performance. No generalization or learning claims.
 
 One serial GPU campaign, existing verified portable local 4B only. Absolute caps across launches including any revision: 512 calls, 7200 elapsed model-work seconds, 4096 total tokens per call. Pilot 24, live 448 (4 per trial), engineering/final 32, warmups 8 (64 generated tokens). Reserve final smoke and cancellation. 180s per live attempt. Existing idle checks at least 3000000 KiB free RAM, at most 1600 MiB occupied and 20% GPU, 600s admission, 95% placement and 30 warm tokens/s. Sample every 5s, pause below 1 GiB RAM or 512 MiB free VRAM, cancel after 30s sustained pressure. Stop for accounting loss, authorization, telemetry, placement, isolation or unsafe release. Never treat unknown charges as actual tokens. At most one preregistered hypothesis revision on fresh data within remaining limits. Preserve all outcomes.
+
+## Execution checklist and log (resumable; added on recovery, frozen criteria above are unchanged)
+
+**Recovery, 2026-12-22.** Codex stopped at 2026-12-21 02:15 IST with uncommitted work on `d1ef2b2`: broker contract, fence, app and store
+changes; Phase 6 launcher panels; public fixtures; five new test files. `benchmarks/p6_live.py` existed only as an unexecuted draft in the Codex
+session and its test imported a missing module. As found: 32 focused tests passed, 2 failed (a fixture that did not enable the local route; a panel
+whose selection order was not counterbalanced and whose denial controls targeted files that did not exist).
+
+**Budget reconciliation.** No `benchmarks/results/p6-journal.jsonl` and no `p6-*` artifact existed. Phase 6 has consumed **0** of 512 calls and
+**0** s of model work. The four Codex reviews were read-only and made no local model call.
+
+- [x] Recover state, protocol, approved brief and review findings
+- [x] Focused tests green, full suites run (1241 passed before the two fixture fixes)
+- [ ] Commit recovered work
+- [ ] Contract, extraction and renderer defects (tests first)
+- [ ] Live single-read check on the engineering budget; timing projection for 112 trials
+- [ ] Harness (`p6_live.py`), label-isolation test, freeze hashes
+- [ ] Four-method pilot
+- [ ] 112-attempt comparison
+- [ ] Reviews, remediation, final live smoke, reports
