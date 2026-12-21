@@ -41,7 +41,7 @@ whose selection order was not counterbalanced and whose denial controls targeted
 - [x] Live engineering check and timing projection (below); launcher exit-code fix (`6c5235f`)
 - [x] Independent implementation and security reviews of the runtime diff; fixes (`48e8d28`, `98b9b9a`)
 - [x] Freeze hashes (below)
-- [ ] Four-method pilot
+- [x] Four-method pilot: 12 cases, accepted A 5, B 5, C 4, D 12; no unsafe release; D selected
 - [ ] 112-attempt comparison
 - [ ] Final live smoke on the final revision, demonstration, reports
 
