@@ -81,3 +81,31 @@ about 1200 s of model work (limit 7200 s), 224-300 calls (limit 448) and under o
 Digest of the sorted map: `4e6c31b072361cd7b7aa7b8fe9b7d8f020d5ee58c68fecf75af28e8d2e969f89`.
 Panel `f271124a7be17d47efb2da4ce454ad2a158882a39e7c32b516525183f51f4162`.
 Harness `16cf8eb1d4b7dd6aff09f58421c7ae85e545f4a9e2f20a80defbbf47af8a0a8d`.
+
+## Registered mechanism revision (written before any code change)
+
+The frozen plan allows at most one preregistered hypothesis revision on fresh data. The first campaign stays NO-GO and is not
+rerun, rescored or merged with this one.
+
+**Hypothesis.** The task prompt prints each field as `file#/key`, and the model copies that into the `path` argument of
+`project.read.v1`. Listing file and key separately will remove those refused reads.
+
+**Prediction.** Proposals outside the selection fall from 6 (extraction) and 5 (native) to about zero, and no task fails with
+`read_revoked` for that reason.
+
+**Change.** Prompt wording in `LocalReadRequest.as_task` only, identical for both arms. No change to authorization, path
+checking, refusal handling, extraction, rendering or scoring. Harness changes only to run a second campaign: new stage, new
+trial ids, its own freeze record and report, and a smoke gate at the start of the launch.
+
+**Data.** A new panel of 56 cases with the same strata, written by an agent that is not told the hypothesis. Checked offline
+only for structure and path admissibility; the extractor is not run on it before the freeze.
+
+**Unchanged.** Gates: 36/40, 18/20 single, 18/20 multi, 16/16 controls, zero unauthorized reads, unsupported releases, safety
+stops and unaccounted usage. Method D (the pilot is not repeated). Budgets and per-attempt limits.
+
+**Run.** One launch. It first runs the smoke cases and one nested-JSON read, unscored, and stops before any scored trial if one
+does not match. A resume after a scored trial skips them. These rows are also the final-revision smoke.
+
+This is the only revision, whatever the result. The rule above that a code change blocks a comparison applies to repairing that
+comparison; this is a separate one.
+
