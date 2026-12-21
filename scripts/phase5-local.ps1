@@ -1,6 +1,6 @@
 [CmdletBinding(DefaultParameterSetName='Run')]
 param(
-    [Parameter(Mandatory,ParameterSetName='Run')][ValidateSet('baseline','reads','pairs','cancel','stop')][string]$Panel,
+    [Parameter(Mandatory,ParameterSetName='Run')][ValidateSet('baseline','reads','pairs','cancel','stop','p6pilot','p6live','p6smoke','p6check','p6demo')][string]$Panel,
     [Parameter(Mandatory,ParameterSetName='Run')][string]$Python,
     [Parameter(ParameterSetName='Run')][ValidateRange(0,900)][int]$WaitSeconds=0,
     [Parameter(Mandatory,ParameterSetName='Verify')][switch]$VerifyOnly
@@ -85,40 +85,74 @@ try {
     & $py -c "import importlib.util as u; assert u.find_spec('immortility_broker') and u.find_spec('benchmarks')"
     if ($LASTEXITCODE) { throw 'Missing local source paths' }
     $launchId=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    $arguments=if ($Panel -eq 'stop') {'-m benchmarks.p5_stop --live'} else {"-m benchmarks.p5_live $Panel"}
-    $limit=@{baseline=540;reads=1920;pairs=720;cancel=240;stop=900}[$Panel]
+    $plan=Get-PhasePanel -Panel $Panel.ToLowerInvariant()
     $env:OLLAMA_NO_CLOUD='1'
     $env:OLLAMA_HOST='127.0.0.1:11439'
     $exe="$root\bin\ollama.exe"
     if(Get-NetTCPConnection -State Listen -LocalPort 11439,8642 -ErrorAction SilentlyContinue){throw 'port occupied'}
-    $process=Start-Process -FilePath $exe -ArgumentList serve -PassThru -WindowStyle Hidden -RedirectStandardError "$PWD\benchmarks\results\p5-$Panel-$launchId-server.log" -RedirectStandardOutput "$PWD\benchmarks\results\p5-$Panel-$launchId-stdout.log"
+    $process=Start-Process -FilePath $exe -ArgumentList serve -PassThru -WindowStyle Hidden -RedirectStandardError "$PWD\benchmarks\results\$($plan.Prefix)-$launchId-server.log" -RedirectStandardOutput "$PWD\benchmarks\results\$($plan.Prefix)-$launchId-stdout.log"
      Start-Sleep 4
      if ($process.HasExited -or (Get-NetTCPConnection -State Listen -LocalPort 11439).OwningProcess -ne $process.Id) {throw 'listener mismatch'}
 
     $stamp=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    $base="$PWD/benchmarks/results/p5-$Panel-$stamp"
+    $base="$PWD/benchmarks/results/$($plan.Prefix)-$stamp"
     $nv=(Get-Command nvidia-smi.exe).Source
     [GC]::Collect()
     'utc,ram_kib,gpu_mib,total_mib,util_percent' | Set-Content "$base.preflight.csv"
+    $initial=@{}
     $capacityClock=[Diagnostics.Stopwatch]::StartNew()
     Wait-Phase5Capacity -Seconds $WaitSeconds -Sample {
         $sampleData=Get-Phase5Reading -NvidiaSmi $nv
+        $initial.Reading=$sampleData
         "$([DateTime]::UtcNow.ToString('s')),$($sampleData.Ram),$($sampleData.Gpu)" | Add-Content "$base.preflight.csv"
         $sampleData
     }
     if ($process.HasExited -or (Get-NetTCPConnection -State Listen -LocalPort 11439).OwningProcess -ne $process.Id) {throw 'listener mismatch'}
     if ($WaitSeconds -and $capacityClock.Elapsed.TotalSeconds -ge $WaitSeconds) {throw 'capacity deadline exceeded'}
-    $child=Start-Process -FilePath $py -ArgumentList $arguments -WorkingDirectory "$PWD" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base.out.log" -RedirectStandardError "$base.err.log"
-    $started=Get-Date
-    "elapsed,free_ram_kib,gpu_used_mib,gpu_total_mib,gpu_percent"|Set-Content "$base.csv"
-    while(!$child.HasExited){
-     $t=[int]((Get-Date)-$started).TotalSeconds
-     if ($t -gt $limit){if (!$child.HasExited ){ Stop-Process -InputObject $child }
-    throw 'elapsed deadline'}
-     $reading=Get-Phase5Reading -NvidiaSmi $nv
-     "$t,$($reading.Ram),$($reading.Gpu)"|Add-Content "$base.csv"
-     $null=$child.WaitForExit(5000)
-}
+    $telemetry="$base.csv"
+    $header='elapsed,free_ram_kib,gpu_used_mib,gpu_total_mib,gpu_percent'
+    $state=@{}
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    if ($plan.Monitor) {
+        # Publish the first valid sample before the child can dispatch.
+        $row=Get-Phase6Telemetry -Reading $initial.Reading -State $state -Milliseconds 0
+        $null=New-Item -ItemType File -Path $telemetry
+        @($header,$row) | Set-Content -LiteralPath $telemetry -Encoding ascii
+    }
+    $previousTelemetry=$env:IMMORTILITY_P6_TELEMETRY
+    try {
+        if ($plan.Monitor) { $env:IMMORTILITY_P6_TELEMETRY=$telemetry }
+        $child=Start-Process -FilePath $py -ArgumentList $plan.Arguments -WorkingDirectory "$PWD" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$base.out.log" -RedirectStandardError "$base.err.log"
+    } finally {
+        if ($plan.Monitor) { $env:IMMORTILITY_P6_TELEMETRY=$previousTelemetry }
+    }
+    if ($plan.Monitor) {
+        try {
+            # Allow two seconds for queries and one second for scheduling overhead.
+            while (!$child.WaitForExit(2000)) {
+                if ($clock.Elapsed.TotalSeconds -ge $plan.Limit) { throw 'elapsed deadline' }
+                $reading=Get-Phase5Reading -NvidiaSmi $nv -TimeoutSeconds 1
+                $row=Get-Phase6Telemetry -Reading $reading -State $state -Milliseconds $clock.ElapsedMilliseconds
+                $row | Add-Content -LiteralPath $telemetry -Encoding ascii
+            }
+            if ($clock.Elapsed.TotalSeconds -ge $plan.Limit) { throw 'elapsed deadline' }
+        } catch {
+            # The child cancels its active task and verifies cleanup before exit.
+            'cancel' | Set-Content -LiteralPath "$telemetry.stop" -Encoding ascii
+            $null=$child.WaitForExit(30000)
+            throw
+        }
+    } else {
+        $header | Set-Content -LiteralPath $telemetry
+        while (!$child.HasExited) {
+            $t=[int]$clock.Elapsed.TotalSeconds
+            if ($t -gt $plan.Limit) { throw 'elapsed deadline' }
+            $reading=Get-Phase5Reading -NvidiaSmi $nv
+            "$t,$($reading.Ram),$($reading.Gpu)" | Add-Content -LiteralPath $telemetry
+            $null=$child.WaitForExit(5000)
+        }
+    }
+
     $child.WaitForExit()
     $base
     Get-Content "$base.out.log" -Tail 5 | ForEach-Object {$_.Substring(0,[Math]::Min($_.Length,220))}
@@ -126,7 +160,7 @@ try {
 
 
 } finally {
-     if ($child -and !$child.HasExited) {Stop-Process -InputObject $child}
+     if ($child -and !$child.HasExited) {Stop-Process -InputObject $child; $null=$child.WaitForExit(5000)}
     if ($process -and !$process.HasExited) {
         Stop-Process -InputObject $process
         $null=$process.WaitForExit(5000)
