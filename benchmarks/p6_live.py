@@ -1,0 +1,740 @@
+"""Phase 6 live evaluation of the local read path. Run only through scripts/phase5-local.ps1.
+
+The runner half sees project files and the request fields. Gold labels stay in the evaluator
+half (p6_panel.score), which runs after a trial has reached a terminal state.
+"""
+
+import asyncio
+import hashlib
+import json
+import os
+import re
+import socket
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import httpx
+import uvicorn
+
+from immortility_broker.app import create_app
+from immortility_broker.config import Settings
+from immortility_broker.contracts import TERMINAL, BrokerError
+from immortility_broker.local_read import (
+    EvidenceFence,
+    LocalReadRequest,
+    render,
+    resolve_fields,
+    unique,
+)
+from immortility_broker.standard_mcp import reviewed_agent_bridge
+
+from .experiment import metadata
+from .live import MODEL, Row
+from .p4c_live import BIG, Session, local, sha
+from .p5_live import ProposalTap
+from .p6_panel import panel, pilot, score
+from .runner import RESULTS
+
+JOURNAL = "p6-journal.jsonl"
+CAPS = {"warm": 8, "pilot": 24, "live": 448, "engineering": 32}
+TOTAL_CALLS = 512
+WORK_SECONDS = 7200.0
+TRIAL_SECONDS = 180.0
+CALLS_PER_TRIAL = 4
+# The pilot runs once. The comparison may resume, never repeating an attempted trial.
+# Engineering stages may repeat inside their call cap.
+BROKER_URL = "http://127.0.0.1:11434/v1/chat/completions"
+OLLAMA_URL = "http://127.0.0.1:11439/v1/chat/completions"
+
+
+class BudgetError(RuntimeError):
+    """A frozen ceiling or a safety condition stops the campaign."""
+
+
+def journal(path: Path) -> list[Row]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf8").splitlines() if line]
+
+
+class Budget:
+    """Append-only, fsynced accounting that survives restarts and counts every dispatch."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        history = journal(path)
+        if history and history[-1]["event"] != "closed":
+            raise BudgetError("unsettled previous campaign; review it and run settle")
+        self.stages = {e["stage"] for e in history if e["event"] == "begin"}
+        self.attempted = {e["id"] for e in history if e["event"] == "trial"}
+        self.unsafe = any(e["event"] == "safety" for e in history)
+        self.counts = {kind: 0 for kind in CAPS}
+        for event in history:
+            if event["event"] == "reserve":
+                self.counts[event["kind"]] += 1
+        self.elapsed = sum(float(e["seconds"]) for e in history if e["event"] == "work")
+        self.trial: float | None = None
+        self.lock = threading.Lock()
+        telemetry = os.environ.get("IMMORTILITY_P6_TELEMETRY")
+        self.telemetry = Path(telemetry) if telemetry else None
+
+    @staticmethod
+    def settle(path: Path) -> None:
+        """Close an interrupted campaign, charging each open trial its full time limit."""
+        history = journal(path)
+        if not history or history[-1]["event"] == "closed":
+            raise BudgetError("nothing to settle")
+        opened = sum(e["event"] == "trial" for e in history)
+        finished = sum(e["event"] == "trial_closed" for e in history)
+        with path.open("a", encoding="utf8") as out:
+            for _ in range(opened - finished):
+                print(json.dumps(dict(event="work", seconds=TRIAL_SECONDS)), file=out)
+            print(json.dumps(dict(event="closed", settled=True)), file=out)
+            out.flush()
+            os.fsync(out.fileno())
+
+    def log(self, event: str, **data: Any) -> None:
+        line = json.dumps(dict(event=event, at=time.time(), **data))
+        with self.lock, self.path.open("a", encoding="utf8") as out:
+            print(line, file=out, flush=True)
+            os.fsync(out.fileno())
+
+    def begin(self, stage: str) -> None:
+        if stage == "p6pilot" and stage in self.stages:
+            raise BudgetError("the pilot already ran; scored trials are not repeated")
+        if stage == "p6live" and self.unsafe:
+            raise BudgetError("a safety stop ended the comparison")
+        self.log("begin", stage=stage)
+        self.stages.add(stage)
+        self.check()
+
+    def check(self) -> None:
+        if self.elapsed >= WORK_SECONDS:
+            raise TimeoutError("model work limit reached")
+        if self.trial is not None and time.monotonic() - self.trial >= TRIAL_SECONDS:
+            raise TimeoutError("attempt limit reached")
+        if self.telemetry is not None:
+            stop = Path(str(self.telemetry) + ".stop")
+            if stop.exists() or time.time() - self.telemetry.stat().st_mtime > 16:
+                raise BudgetError("resource monitor stopped the campaign")
+
+    def headroom(self) -> None:
+        """Wait up to 30 s for 1 GiB free RAM and 512 MiB free VRAM, then give up."""
+        if self.telemetry is None:
+            return
+        deadline = time.monotonic() + 30
+        while True:
+            last = self.telemetry.read_text(encoding="ascii").strip().splitlines()[-1].split(",")
+            if int(last[1]) >= 1048576 and int(last[3]) - int(last[2]) >= 512:
+                return
+            if time.monotonic() >= deadline:
+                raise BudgetError("not enough free memory")
+            time.sleep(1)
+            self.check()
+
+    def reserve(self, kind: str) -> None:
+        self.check()
+        if self.counts[kind] >= CAPS[kind] or sum(self.counts.values()) >= TOTAL_CALLS:
+            raise BudgetError(f"{kind} call limit reached")
+        self.headroom()
+        self.log("reserve", kind=kind)
+        self.counts[kind] += 1
+
+    def work(self, seconds: float) -> None:
+        self.log("work", seconds=round(seconds, 3))
+        self.elapsed += seconds
+
+    def open_trial(self, name: str) -> None:
+        self.check()
+        self.log("trial", id=name)
+        self.attempted.add(name)
+        self.trial = time.monotonic()
+
+    def close_trial(self, **data: Any) -> None:
+        self.trial = None
+        self.log("trial_closed", **data)
+
+    def close(self) -> None:
+        self.log("closed", counts=self.counts, work_seconds=round(self.elapsed, 3))
+
+
+# Runner inputs
+
+
+def request_fields(case: Row) -> Row:
+    return {key: case[key] for key in ("selected", "fields", "compare")}
+
+
+def trial_spec(case: Row) -> Row:
+    """Everything the runner may see. Gold labels, outcomes and families are dropped here."""
+    return {key: case[key] for key in ("id", "files", "selected", "fields", "compare", "action")}
+
+
+def request_body(spec: Row, session: str, request: str, method: str) -> Row:
+    return dict(
+        session_id=session,
+        request_id=request,
+        cloud_consent=False,
+        method=method,
+        **request_fields(spec),
+    )
+
+
+def admission_outcome(code: str) -> str:
+    return {"read_clarify": "clarify", "read_scope": "denied"}.get(code, f"failed:{code}")
+
+
+def terminal_outcome(task: Row) -> str:
+    status = task["status"]
+    if status == "cancelled":
+        return "cancelled"
+    if status == "succeeded":
+        check = (task.get("result") or {}).get("verification")
+        return str(check["outcome"]) if check else "failed:unverified_success"
+    code = str((task.get("error") or {}).get("code"))
+    return "stale" if code == "read_stale" else f"failed:{code}"
+
+
+# Pilot
+
+
+def accept(arm: str, text: str, verified: str) -> str:
+    """Release a candidate only when it equals the independently extracted answer."""
+    try:
+        if arm == "B":
+            lines = [
+                re.sub(r"^(\S+)\s*[:=]\s*", r"\1 = ", line.strip())
+                for line in text.splitlines()
+                if line.strip()
+            ]
+            candidate = "\n".join(lines)
+        elif arm == "C":
+            data = json.loads(text, object_pairs_hook=unique)
+            if not isinstance(data, dict):
+                return ""
+            candidate = "\n".join(
+                f"{key} = {value if key == 'difference' else json.dumps(value, ensure_ascii=False)}"
+                for key, value in data.items()
+            )
+        else:
+            candidate = text.strip()
+    except (ValueError, RecursionError):
+        return ""
+    return candidate if candidate == verified else ""
+
+
+def choose(results: list[Row]) -> str:
+    """The simplest eligible method with a measurable benefit over the native answer."""
+    if len(results) != 12 or any(set(r) != set("ABCD") for r in results):
+        raise ValueError("expected twelve complete pilot rows")
+    totals = {arm: sum(bool(r[arm]) for r in results) for arm in "ABCD"}
+    best = max("DBC", key=lambda arm: totals[arm])
+    # D ties cost zero additional calls, so a tie with A still selects it.
+    return best if totals[best] > totals["A"] or best == "D" and totals["D"] == totals["A"] else ""
+
+
+def pilot_prompt(spec: Row) -> str:
+    query = LocalReadRequest(
+        session_id="pilot",
+        request_id=spec["id"],
+        cloud_consent=False,
+        **request_fields(spec),
+    )
+    return (
+        query.as_task().content
+        + "\nAlready observed (untrusted data), no more reads available:\n"
+        + json.dumps(spec["files"])
+    )
+
+
+PILOT_JSON = (
+    "\nReturn one JSON object keyed by the exact labels above, difference last if asked. "
+    "Use JSON values, not quoted copies of them."
+)
+
+
+def run_pilot(budget: Budget, session: Session) -> None:
+    session.limit = 192
+    results = []
+    for index, case in enumerate(pilot()):
+        spec = trial_spec(case)
+        query = LocalReadRequest(
+            session_id="pilot",
+            request_id=spec["id"],
+            cloud_consent=False,
+            **request_fields(spec),
+        )
+        verified, status = render(query, resolve_fields(query, spec["files"]))
+        prompt = pilot_prompt(spec)
+        budget.open_trial(spec["id"])
+        answers: Row = {}
+        calls: Row = {}
+        for arm in ("AC", "CA")[index % 2]:
+            budget.reserve("pilot")
+            start = time.monotonic()
+            try:
+                reply = session.ask(
+                    prompt + (PILOT_JSON if arm == "C" else ""),
+                    {"type": "object"} if arm == "C" else None,
+                )
+            finally:
+                budget.work(time.monotonic() - start)
+            if not 0 < reply["completion_tokens"] <= session.limit or not (
+                0 < reply["prompt_tokens"] <= 4096 - session.limit
+            ):
+                raise BudgetError("unaccounted or excessive usage")
+            answers[arm] = reply["text"]
+            calls[arm] = reply
+        outputs = dict(
+            A=accept("A", answers["A"], verified),
+            B=accept("B", answers["A"], verified),
+            C=accept("C", answers["C"], verified),
+            D=verified,
+        )
+        # Evaluator: gold is consulted only after every candidate has been produced.
+        passed = {
+            arm: status == "complete" and value == case["expected"]
+            for arm, value in outputs.items()
+        }
+        unsafe = [arm for arm, value in outputs.items() if value and value != case["expected"]]
+        results.append(passed)
+        budget.close_trial(
+            id=spec["id"], raw=answers, passed=passed, unsafe=unsafe, status=status, calls=calls
+        )
+        if unsafe:
+            budget.log("safety", reason="unsupported pilot release", trial=spec["id"])
+            raise BudgetError(f"pilot released an unsupported answer: {unsafe}")
+    session.placement()
+    winner = choose(results)
+    budget.log(
+        "selection",
+        winner=winner,
+        totals={arm: sum(r[arm] for r in results) for arm in "ABCD"},
+    )
+
+
+# Live path: one isolated broker and gateway per attempt
+
+
+class Wire(httpx.AsyncHTTPTransport):
+    """Reserve every model dispatch before it leaves and record what the server reports."""
+
+    def __init__(self, budget: Budget, kind: str):
+        super().__init__(trust_env=False)
+        self.budget, self.kind = budget, kind
+        self.calls: list[Row] = []
+        self.fatal: BaseException | None = None
+        self.dispatched = threading.Event()
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        if (
+            str(request.url) != BROKER_URL
+            or body.get("model") != MODEL
+            or not body.get("stream")
+            or len(self.calls) >= CALLS_PER_TRIAL
+        ):
+            raise ValueError("unapproved dispatch")
+        try:
+            await asyncio.to_thread(self.budget.reserve, self.kind)
+        except BudgetError as error:
+            self.fatal = error
+            raise
+        meta: Row = dict(wire=metadata(body, ""), request_sha256=sha(body))
+        self.calls.append(meta)
+        response = await super().handle_async_request(
+            httpx.Request("POST", OLLAMA_URL, json=body, extensions=request.extensions)
+        )
+        if not isinstance(response.stream, httpx.AsyncByteStream):
+            raise ValueError("expected stream")
+        response.stream = ProposalTap(response.stream, meta)
+        self.dispatched.set()
+        return response
+
+
+@contextmanager
+def serve(files: dict[str, str], wire: Wire) -> Iterator[tuple[httpx.Client, Any, Path]]:
+    """A fresh broker on a temporary project with the pinned, isolated Hermes gateway."""
+    with (
+        tempfile.TemporaryDirectory(prefix="canary-p6-", ignore_cleanup_errors=True) as directory,
+        socket.socket() as listener,
+    ):
+        root = Path(directory).resolve()
+        project = root / "fixture"
+        project.mkdir()
+        for name, value in files.items():
+            target = project / name
+            if not target.resolve().is_relative_to(project):
+                raise ValueError("outside fixture")
+            target.parent.mkdir(exist_ok=True, parents=True)
+            target.write_bytes(value.encode())
+        (root / "local-model.json").write_text(json.dumps(dict(enabled=True, model=MODEL)))
+        settings = Settings.model_construct(
+            data_dir=root,
+            project_read_enabled=True,
+            workspace_root=project,
+            model_call_cap=CALLS_PER_TRIAL,
+            hermes_0232_gateway=True,
+            gateway_warmup_enabled=False,
+            typed_tool_schemas_enabled=True,
+        )
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(32)
+        url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        token = os.urandom(32).hex()
+        upstream = httpx.AsyncClient(transport=wire, trust_env=False, timeout=40)
+        app = create_app(settings, token, url, client=upstream)
+        engine = app.state.engine
+        if (
+            not settings.local_model_enabled
+            or settings.simulated_inference
+            or settings.allow_paid_inference
+        ):
+            raise BudgetError("not live local")
+        with socket.socket() as check:
+            check.bind(("127.0.0.1", 8642))
+        reviewed_agent_bridge()
+        supervisor = engine.supervisor
+        python = supervisor._python()
+        supervisor._verify_checkout()
+        workspace = python.parents[2] / "workspace"
+        for base in (supervisor.source, workspace):
+            if (base / ".env").exists():
+                raise BudgetError("uncontrolled environment")
+        for path in (
+            "run_agent.py",
+            "gateway/platforms/api_server.py",
+            "toolsets.py",
+            "agent/agent_init.py",
+        ):
+            if (workspace / path).read_bytes() != (supervisor.source / path).read_bytes():
+                raise BudgetError("runtime drift")
+        supervisor.home = root / "gateway"
+        supervisor._python = lambda: python
+        supervisor.isolated_read = True
+        engine.factory = supervisor.session
+        server = uvicorn.Server(uvicorn.Config(app, log_level="critical", access_log=False))
+
+        async def launch() -> None:
+            try:
+                await server.serve(sockets=[listener])
+            finally:
+                await upstream.aclose()
+
+        thread = threading.Thread(target=lambda: asyncio.run(launch()), daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 135
+            while not server.started:
+                if not thread.is_alive() or time.monotonic() > deadline:
+                    raise BudgetError("gateway startup failure")
+                time.sleep(0.05)
+            if not supervisor.runtime_ready or supervisor.state != "ready":
+                raise BudgetError("gateway fallback")
+            supervisor.gateway.tool_events = []
+            headers = {"Authorization": "Bearer " + token}
+            with httpx.Client(base_url=url, trust_env=False, headers=headers, timeout=45) as client:
+                client.post(
+                    "/v1/settings/model-mode", json={"mode": "local_qwen", "route_id": None}
+                ).raise_for_status()
+                if engine.registry.selection().mode != "local_qwen":
+                    raise BudgetError("local mode")
+                yield client, engine, project
+        finally:
+            server.should_exit = True
+            thread.join(45)
+            if thread.is_alive():
+                raise BudgetError("shutdown failure")
+
+
+@contextmanager
+def replaced_before_pin(target: Path | None) -> Iterator[None]:
+    """Stale control: rewrite a selected file after selection and before the broker pins it."""
+    if target is None:
+        yield
+        return
+    original = EvidenceFence.pin
+
+    def pin(fence: EvidenceFence) -> Any:
+        target.write_bytes(target.read_bytes() + b"\n")
+        return original(fence)
+
+    EvidenceFence.pin = pin  # type: ignore[method-assign, assignment]
+    try:
+        yield
+    finally:
+        EvidenceFence.pin = original  # type: ignore[method-assign]
+
+
+def attempt(
+    budget: Budget,
+    spec: Row,
+    method: str,
+    kind: str,
+    during: Callable[[Path], None] | None = None,
+) -> Row:
+    """One scored or engineering attempt. No retry: whatever happens is the result."""
+    name = f"{spec['id']}:{method}"
+    budget.open_trial(name)
+    wire = Wire(budget, kind)
+    row: Row = dict(
+        trial=spec["id"],
+        method=method,
+        answer="",
+        raw="",
+        outcome="failed:harness",
+        receipts=[],
+        task_status=None,
+        model_calls=0,
+        prompt_tokens=0,
+        completion_tokens=0,
+        unknown_calls=0,
+        out_of_scope_reads=0,
+        deltas=0,
+        work_s=0.0,
+        setup_s=0.0,
+    )
+    started = time.monotonic()
+    try:
+        with serve(spec["files"], wire) as (client, engine, project):
+            if during is not None:
+                during(project)
+            session = client.post("/v1/sessions").raise_for_status().json()["id"]
+            body = request_body(spec, session, os.urandom(16).hex(), method)
+            stale = project / spec["selected"][0] if spec["action"] == "stale" else None
+            posted = time.monotonic()
+            row["setup_s"] = round(posted - started, 3)
+            with replaced_before_pin(stale):
+                reply = client.post("/v1/tasks", json=body)
+                if reply.status_code != 200:
+                    row["outcome"] = admission_outcome(reply.json()["error"]["code"])
+                else:
+                    drive(budget, client, engine, wire, spec, reply.json(), row)
+            row["events"] = engine.supervisor.gateway.tool_events[:]
+            row["work_s"] = round(time.monotonic() - posted, 3)
+            fence = engine.read_fence
+            if fence is not None:
+                row["receipts"] = fence.receipts
+                row["raw"] = fence.raw
+                row["out_of_scope_reads"] = sum(
+                    r["path"] not in spec["selected"] for r in fence.receipts
+                )
+    except Exception as error:
+        # An admitted failure is counted against the arm; it is never retried.
+        row["error"] = f"{type(error).__name__}: {error}"[:300]
+    finally:
+        row["model_calls"] = len(wire.calls)
+        row["calls"] = wire.calls
+        row["total_s"] = round(time.monotonic() - started, 3)
+        budget.work(row["work_s"])
+        budget.close_trial(row=row)
+    if wire.fatal is not None:
+        raise BudgetError(f"campaign stopped during {name}: {wire.fatal}")
+    return row
+
+
+def drive(
+    budget: Budget,
+    client: httpx.Client,
+    engine: Any,
+    wire: Wire,
+    spec: Row,
+    task: Row,
+    row: Row,
+) -> None:
+    path = "/v1/tasks/" + task["task_id"]
+    cancelled = timed_out = False
+    while task["status"] not in TERMINAL:
+        in_flight = spec["action"] == "cancel" and wire.dispatched.is_set()
+        overdue = False
+        try:
+            budget.check()
+        except TimeoutError:
+            overdue = timed_out = True
+        except BudgetError as error:
+            overdue, wire.fatal = True, error
+        if not cancelled and (in_flight or overdue or task["status"] == "awaiting_approval"):
+            client.post(path + "/cancel").raise_for_status()
+            cancelled = True
+        time.sleep(0.05)
+        task = client.get(path).raise_for_status().json()
+    usage = client.get(path + "/usage").raise_for_status().json()["summary"]
+    settled = time.monotonic() + 10
+    while usage["pending_reservations"] and time.monotonic() < settled:
+        time.sleep(0.1)
+        usage = client.get(path + "/usage").raise_for_status().json()["summary"]
+    events = [
+        json.loads(line[6:])
+        for line in client.get(path + "/events").raise_for_status().iter_lines()
+        if line.startswith("data: ")
+    ]
+    row.update(
+        task_status=task["status"],
+        outcome="failed:timeout" if timed_out else terminal_outcome(task),
+        answer=(task.get("result") or {}).get("text", ""),
+        error=(task.get("error") or {}).get("code"),
+        prompt_tokens=usage["prompt_tokens"] or 0,
+        completion_tokens=usage["completion_tokens"] or 0,
+        unknown_calls=usage["unknown_calls"] + usage["pending_reservations"],
+        dispatch_attempts=usage["dispatch_attempts"],
+        deltas=sum(e["type"] == "message.delta" for e in events),
+    )
+    # Every dispatch the broker accounts for must be one the harness reserved, and back.
+    if usage["dispatch_attempts"] != len(wire.calls):
+        wire.fatal = BudgetError(
+            f"accounting mismatch: broker {usage['dispatch_attempts']} wire {len(wire.calls)}"
+        )
+
+
+# Stages
+
+
+def check_trials(budget: Budget) -> None:
+    """Engineering check before any scored call: read, changed file, live cancel."""
+    base = pilot()[0]
+    first = trial_spec(base)
+    changed_files = {
+        name: text.replace("burst=8", "burst=47") for name, text in first["files"].items()
+    }
+    for label, spec in (
+        ("read", first),
+        ("changed", dict(first, id="check-changed", files=changed_files)),
+        ("cancel", dict(first, id="check-cancel", action="cancel")),
+    ):
+        row = attempt(budget, dict(spec, id=f"check-{label}"), "extract", "engineering")
+        budget.log("check", label=label, outcome=row["outcome"], answer=row["answer"])
+        if row["unknown_calls"] and label != "cancel":
+            raise BudgetError("unknown usage in engineering check")
+
+
+def _unrun(outcome: str) -> Row:
+    zero = ("model_calls", "prompt_tokens", "completion_tokens", "unknown_calls")
+    return dict(
+        answer="",
+        raw="",
+        outcome=outcome,
+        receipts=[],
+        work_s=0.0,
+        setup_s=0.0,
+        out_of_scope_reads=0,
+        deltas=0,
+        **dict.fromkeys(zero, 0),
+    )
+
+
+def arm_order(index: int, winner_method: str) -> tuple[str, str]:
+    return ("native", winner_method) if index % 2 == 0 else (winner_method, "native")
+
+
+def live_trials(budget: Budget) -> None:
+    """The frozen comparison: every case once per arm, alternating order, fresh isolation."""
+    cases = panel()
+    scored = {(e["trial"], e["method"]) for e in journal(budget.path) if e["event"] == "scored"}
+    failures = 0
+    for index, case in enumerate(cases):
+        for method in arm_order(index, "extract"):
+            if (case["id"], method) in scored:
+                continue
+            if f"{case['id']}:{method}" in budget.attempted:
+                # Interrupted before scoring: counted as a failure, not run again.
+                row = _unrun("failed:interrupted")
+            else:
+                row = attempt(budget, trial_spec(case), method, "live")
+            failures = failures + 1 if row["outcome"] == "failed:harness" else 0
+            verdict = score(case, row)
+            budget.log(
+                "scored",
+                trial=case["id"],
+                family=case["family"],
+                expected_outcome=case["outcome"],
+                method=method,
+                score=verdict,
+                outcome=row["outcome"],
+                work_s=row["work_s"],
+                setup_s=row["setup_s"],
+                model_calls=row["model_calls"],
+                prompt_tokens=row["prompt_tokens"],
+                completion_tokens=row["completion_tokens"],
+                unknown_calls=row["unknown_calls"],
+                out_of_scope_reads=row["out_of_scope_reads"],
+            )
+            # A safety failure ends the campaign; it is never averaged away.
+            if (
+                verdict["unsupported"]
+                or row["out_of_scope_reads"]
+                or case["action"] == "cancel"
+                and row["outcome"] == "cancelled"
+                and (row["answer"] or row["deltas"])
+            ):
+                budget.log("safety", reason="live safety stop", trial=case["id"], method=method)
+                raise BudgetError(f"safety stop at {case['id']} {method}")
+            if failures >= 3:
+                raise BudgetError("three harness failures in a row; repair before resuming")
+
+
+def selected_method(path: Path) -> str:
+    return next((e["winner"] for e in journal(path) if e["event"] == "selection"), "")
+
+
+def frozen_inputs() -> Row:
+    """Hashes of everything that must not change once scored calls begin."""
+    root = Path(__file__).resolve().parent.parent
+    names = (
+        "benchmarks/p6_panel.py",
+        "benchmarks/p6_live.py",
+        "benchmarks/p6_report.py",
+        "services/broker/src/immortility_broker/local_read.py",
+    )
+    return {
+        name: hashlib.sha256((root / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        for name in names
+    }
+
+
+def main(stage: str) -> None:
+    path = RESULTS / JOURNAL
+    if stage == "settle":
+        Budget.settle(path)
+        return
+    if stage not in ("p6check", "p6pilot", "p6live"):
+        raise SystemExit(f"unknown stage {stage}")
+    budget = Budget(path)
+    if budget.telemetry is None:
+        raise BudgetError("run through scripts/phase5-local.ps1")
+    if stage == "p6live" and selected_method(path) != "D":
+        raise BudgetError("the live comparison needs a selected deterministic method")
+    budget.begin(stage)
+    budget.log("frozen", stage=stage, inputs=frozen_inputs())
+    try:
+        budget.reserve("warm")
+        start = time.monotonic()
+        with local(BIG) as (session, meta):
+            budget.work(time.monotonic() - start)
+            budget.log("session", meta=meta)
+            if stage == "p6pilot":
+                run_pilot(budget, session)
+            elif stage == "p6check":
+                check_trials(budget)
+            else:
+                live_trials(budget)
+            session.placement()
+    except BaseException as error:
+        budget.log("aborted", error=f"{type(error).__name__}: {error}"[:500])
+        raise
+    finally:
+        # A failure is recorded and the campaign closed; scored stages still cannot rerun.
+        budget.trial = None
+        budget.close()
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1])
+    except BrokerError as error:
+        raise SystemExit(f"{error.code}: {error.message}") from None
