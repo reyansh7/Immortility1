@@ -145,7 +145,11 @@ def lookup(text: str, keys: list[str], is_json: bool) -> str:
     try:
         if is_json:
             value = json.loads(
-                text, object_pairs_hook=unique, parse_float=finite, parse_constant=finite
+                text,
+                object_pairs_hook=unique,
+                parse_int=Number,
+                parse_float=finite,
+                parse_constant=finite,
             )
         else:
             if len(keys) != 1:
@@ -189,9 +193,13 @@ def render(q: LocalReadRequest, values: list[str]) -> tuple[str, str]:
     ]
     incomplete = "UNKNOWN" in values
     if q.compare:
-        nums = [json.loads(v) if v not in ("UNKNOWN", "ABSENT") else None for v in values]
-        if all(type(n) in (int, str) and re.fullmatch(r"-?[0-9]{1,64}", str(n)) for n in nums):
-            lines.append(f"difference = {int(str(nums[0])) - int(str(nums[1]))}")
+        # Text files can only write strings. A quoted JSON value is a string, not a number.
+        nums = [
+            json.loads(v) if path.lower().endswith(".txt") and v.startswith('"') else v
+            for path, v in zip(q.paths(), values, strict=True)
+        ]
+        if all(re.fullmatch(r"-?[0-9]{1,64}", n) for n in nums):
+            lines.append(f"difference = {int(nums[0]) - int(nums[1])}")
         else:
             incomplete = True
             lines.append("difference = UNKNOWN")

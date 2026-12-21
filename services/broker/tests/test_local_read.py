@@ -112,3 +112,19 @@ def test_withheld_difference_is_stated() -> None:
     text, status = render(q, ["12", "ABSENT"])
     assert status == "partial"
     assert text.splitlines()[-1] == "difference = UNKNOWN"
+
+
+def test_negative_zero_keeps_its_spelling() -> None:
+    q, values = one({"a.json": '{"k":-0}'}, "k")
+    assert values == ["-0"]
+
+
+def test_quoted_json_strings_are_not_subtracted() -> None:
+    files = {"a.json": '{"n":"007"}', "b.json": '{"n":"3"}'}
+    q = task(
+        selected=list(files),
+        fields=[{"source": path, "keys": ["n"]} for path in files],
+        compare=True,
+    )
+    text, status = render(q, resolve_fields(q, files))
+    assert status == "partial" and text.endswith("difference = UNKNOWN")

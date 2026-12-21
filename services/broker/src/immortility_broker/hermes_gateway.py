@@ -9,6 +9,7 @@ import contextlib
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import time
 from collections.abc import AsyncIterator
@@ -513,6 +514,7 @@ class GatewaySupervisor:
     version = GATEWAY_VERSION
     revision = GATEWAY_REVISION
     settings: Any = None
+    run_home: Path | None = None
 
     def __init__(self, settings: Any, broker_url: str):
         self.data_dir = settings.data_dir
@@ -539,10 +541,38 @@ class GatewaySupervisor:
         self.last_stop: dict[str, Any] = {}
         self.reclaimed_orphan = False
         self.isolated_read = False
+        self.run_home = None
         self.graceful_timeout = 8.0
         self.ready_timeout = 120.0
         self.crash_restarts = 0
         self.max_crash_restarts = 3
+
+    @property
+    def hermes_home(self) -> Path:
+        """HERMES_HOME of this gateway. An isolated read gets its own, removed when it stops."""
+        return self.run_home or self.home
+
+    def _new_run_home(self) -> None:
+        # Hermes keeps messages, tool results and run output under its home. Nothing is
+        # listening when this runs, so a directory found here was left by a crash.
+        for left_over in self.data_dir.glob("gw-*"):
+            shutil.rmtree(left_over, ignore_errors=True)
+        run = self.data_dir / ("gw-" + secrets.token_hex(4))
+        run.mkdir(parents=True)
+        self.run_home = run
+
+    async def _discard_run_home(self) -> None:
+        run = self.run_home
+        if run is None:
+            return
+        for _ in range(10):
+            shutil.rmtree(run, ignore_errors=True)
+            if not run.exists():
+                self.run_home = None
+                return
+            await asyncio.sleep(0.2)
+        # Kept in run_home so that the next stop tries again; the next start also sweeps it.
+        self._step("isolated run state could not be removed")
 
     def session(self) -> GatewayRuntime:
         if self.gateway is None or self.state != "ready":
@@ -641,9 +671,9 @@ class GatewaySupervisor:
             "single_query_mode": "deny",
             "unattended_mode": "deny",
         }
-        self.home.mkdir(parents=True, exist_ok=True)
-        (self.home / "config.yaml").write_text(json.dumps(config), encoding="utf-8")
-        (self.home / ".env").write_text(
+        self.hermes_home.mkdir(parents=True, exist_ok=True)
+        (self.hermes_home / "config.yaml").write_text(json.dumps(config), encoding="utf-8")
+        (self.hermes_home / ".env").write_text(
             "\n".join(
                 [
                     "API_SERVER_ENABLED=true",
@@ -666,10 +696,10 @@ class GatewaySupervisor:
             "PATH": os.environ.get("PATH", ""),
             "TEMP": os.environ.get("TEMP", ""),
             "TMP": os.environ.get("TMP", ""),
-            "HERMES_HOME": str(self.home),
-            "USERPROFILE": str(self.home),
-            "LOCALAPPDATA": str(self.home / "AppData" / "Local"),
-            "APPDATA": str(self.home / "AppData" / "Roaming"),
+            "HERMES_HOME": str(self.hermes_home),
+            "USERPROFILE": str(self.hermes_home),
+            "LOCALAPPDATA": str(self.hermes_home / "AppData" / "Local"),
+            "APPDATA": str(self.hermes_home / "AppData" / "Roaming"),
             "API_SERVER_ENABLED": "true",
             "API_SERVER_HOST": "127.0.0.1",
             "API_SERVER_PORT": "8642",
@@ -765,9 +795,18 @@ class GatewaySupervisor:
         python = self._python()
         self.python = python
         self._step("python")
+        if self.isolated_read:
+            self._new_run_home()
+        try:
+            await self._launch(python, started)
+        except BaseException:
+            await self._discard_run_home()
+            raise
+
+    async def _launch(self, python: Path, started: float) -> None:
         self._write_config()
         self._step("config")
-        log_path = self.home / "logs" / "gateway-stderr.log"
+        log_path = self.hermes_home / "logs" / "gateway-stderr.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         self._log = open(log_path, "ab", buffering=0)
         from .process_owner import spawn_owned
@@ -782,7 +821,7 @@ class GatewaySupervisor:
                 "run",
             )
             spawned: dict[str, Any] = dict(
-                cwd=str(self.home),
+                cwd=str(self.hermes_home),
                 env=self._environment(),
                 stdin=subprocess.DEVNULL,
                 stdout=self._log,
@@ -867,7 +906,7 @@ class GatewaySupervisor:
                 str(self.python),
                 "-c",
                 script,
-                cwd=str(self.home),
+                cwd=str(self.hermes_home),
                 env=self._environment(),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
@@ -914,4 +953,5 @@ class GatewaySupervisor:
         if self._log is not None:
             self._log.close()
             self._log = None
+        await self._discard_run_home()
         self.state = "stopped"

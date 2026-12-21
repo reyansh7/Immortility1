@@ -1104,6 +1104,8 @@ class Engine:
             or self.settings.workspace_root is None
             or not self.settings.typed_tool_schemas_enabled
             or not self.settings.local_model_enabled
+            # Only the reviewed local model: an alias or cloud tag also answers on loopback.
+            or self.settings.local_model_id != Settings.model_fields["local_model_id"].default
             or self.settings.allow_paid_inference
             or self.settings.simulated_inference
             or self.registry.selection().mode != "local_qwen"
@@ -3703,6 +3705,15 @@ def create_app(
 
     @app.post("/inference/v1/capabilities/call")
     async def agent_tool(proposal: ToolProposal, request: Request) -> dict[str, Any]:
+        try:
+            return await run_agent_tool(proposal, request)
+        except BrokerError:
+            # Every refusal ends a verified read, including those made before its fence is asked.
+            if engine.read_fence is not None:
+                engine.read_fence.failed = True
+            raise
+
+    async def run_agent_tool(proposal: ToolProposal, request: Request) -> dict[str, Any]:
         task_id, grant_key = engine.active, engine.inference_key
         if not task_id or not engine.inference_allowed:
             raise BrokerError("tool_denied", "No active broker tool grant.", 403)

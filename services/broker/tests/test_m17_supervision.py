@@ -331,3 +331,45 @@ async def test_shutdown_during_an_active_task_confirms_the_stop_first(tmp_path):
     )
     assert task["status"] == "cancelled"
     assert engine.active is None
+
+
+def run_states(supervisor: GatewaySupervisor) -> list[Path]:
+    return list(supervisor.data_dir.glob("gw-*"))
+
+
+async def test_isolated_read_state_is_deleted_with_the_gateway(supervisor, monkeypatch):
+    # Hermes persists messages, tool results and run output under its home.
+    supervisor.isolated_read = True
+    plain = supervisor._environment
+    monkeypatch.setattr(
+        supervisor, "_environment", lambda: dict(plain(), PYTHONPATH=str(supervisor.home))
+    )
+    left_over = supervisor.data_dir / "gw-crashed"
+    left_over.mkdir()
+    (left_over / "state.db").write_text("text from an earlier read")
+
+    await supervisor.start()
+    (run,) = run_states(supervisor)
+    assert run != left_over and supervisor.hermes_home == run
+    assert supervisor._environment()["HERMES_HOME"] == str(run)
+    assert supervisor._owner_record().parent == supervisor.home  # found again after a crash
+    (run / "state.db").write_text("file text")
+
+    await supervisor.stop()
+    assert not run_states(supervisor)
+    assert not (supervisor.home / "state.db").exists()
+
+
+async def test_isolated_read_state_is_deleted_when_the_gateway_cannot_start(
+    supervisor, monkeypatch
+):
+    supervisor.isolated_read = True
+
+    async def refuse(*args, **kwargs):
+        raise OSError("cannot spawn")
+
+    monkeypatch.setattr(process_owner, "spawn_owned", refuse)
+    monkeypatch.setattr(hermes_gateway, "_broker_already_in_job", lambda: False)
+    with pytest.raises(OSError):
+        await supervisor.start()
+    assert not run_states(supervisor)

@@ -222,3 +222,35 @@ async def test_unsupported_format_is_named_before_anything_runs(local_app):
     assert refused.status_code == 415, refused.text
     assert refused.json()["error"]["code"] == "read_unsupported"
     assert not store.tasks(request["session_id"])
+
+
+async def test_any_denied_tool_call_ends_the_read_task(local_app, monkeypatch):
+    client, engine, store, request = local_app
+    refused = []
+
+    async def scripted(self, content, history):
+        local_route(engine)
+        observe_like_the_broker(engine, "app.txt", "call-1")
+        # A call the broker never relayed is refused before the read fence is consulted.
+        reply = await client.post(
+            "/inference/v1/capabilities/call",
+            headers={"Authorization": "Bearer " + engine.warm_inference_key},
+            json={"capability": "project.read.v1", "arguments": {"path": "other.txt"}},
+        )
+        refused.append(reply.status_code)
+        yield "done"
+
+    monkeypatch.setattr(GatewayRuntime, "run", scripted)
+    done = await run(client, engine, store, request)
+    assert refused == [403]
+    assert done["status"] != "succeeded", done
+    assert not (done.get("result") or {}).get("text")
+
+
+async def test_only_the_reviewed_local_model_may_read_files(local_app):
+    client, engine, store, request = local_app
+    # An Ollama alias or cloud tag would still answer on the loopback port.
+    engine.settings.local_model_id = "other-model:cloud"
+    reply = await client.post("/v1/tasks", json=request)
+    assert reply.status_code == 403, reply.text
+    assert not store.tasks(request["session_id"])
