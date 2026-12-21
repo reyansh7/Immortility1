@@ -348,13 +348,12 @@ def run_pilot(budget: Budget, session: Session) -> None:
         if unsafe:
             budget.log("safety", reason="unsupported pilot release", trial=spec["id"])
             raise BudgetError(f"pilot released an unsupported answer: {unsafe}")
-    session.placement()
-    winner = choose(results)
     budget.log(
         "selection",
-        winner=winner,
+        winner=choose(results),
         totals={arm: sum(r[arm] for r in results) for arm in "ABCD"},
     )
+    session.placement()
 
 
 # Live path: one isolated broker and gateway per attempt
@@ -400,6 +399,12 @@ class Wire(httpx.AsyncHTTPTransport):
         response.stream = ProposalTap(response.stream, meta)
         self.dispatched.set()
         return response
+
+
+def require_state_removed(root: Path, last_stop: Row) -> None:
+    """The gateway's copy of the files it read must be gone before the run counts."""
+    if not last_stop.get("run_state_removed") or any(root.glob("gw-*")):
+        raise BudgetError("isolated gateway state was left behind")
 
 
 @contextmanager
@@ -495,6 +500,7 @@ def serve(files: dict[str, str], wire: Wire) -> Iterator[tuple[httpx.Client, Any
             thread.join(45)
             if thread.is_alive():
                 raise BudgetError("shutdown failure")
+        require_state_removed(root, supervisor.last_stop)
 
 
 @contextmanager
@@ -567,6 +573,7 @@ def attempt(
     )
     started = time.monotonic()
     posted: float | None = None
+    ended: float | None = None
     reads: list[str] = []
     try:
         with recorded_reads() as reads, serve(spec["files"], wire) as (client, engine, project):
@@ -577,12 +584,15 @@ def attempt(
             stale = project / spec["selected"][0] if spec["action"] == "stale" else None
             posted = time.monotonic()
             row["setup_s"] = round(posted - started, 3)
-            with replaced_before_pin(stale):
-                reply = client.post("/v1/tasks", json=body)
-                if reply.status_code != 200:
-                    row["outcome"] = admission_outcome(reply.json()["error"]["code"])
-                else:
-                    drive(budget, client, engine, wire, spec, reply.json(), row)
+            try:
+                with replaced_before_pin(stale):
+                    reply = client.post("/v1/tasks", json=body)
+                    if reply.status_code != 200:
+                        row["outcome"] = admission_outcome(reply.json()["error"]["code"])
+                    else:
+                        drive(budget, client, engine, wire, spec, reply.json(), row)
+            finally:
+                ended = time.monotonic()
             row["events"] = engine.supervisor.gateway.tool_events[:]
             fence = engine.read_fence
             if fence is not None:
@@ -600,10 +610,11 @@ def attempt(
         row["error"] = f"{type(error).__name__}: {error}"[:300]
     finally:
         if posted is not None:
-            row["work_s"] = round(time.monotonic() - posted, 3)
+            row["work_s"] = round((ended or time.monotonic()) - posted, 3)
         row["model_calls"] = len(wire.calls)
         row["calls"] = wire.calls
         row["total_s"] = round(time.monotonic() - started, 3)
+        row["cleanup_s"] = round(row["total_s"] - row["setup_s"] - row["work_s"], 3)
         row["reads"] = list(reads)
         row["out_of_scope_reads"] = sum(path not in spec["selected"] for path in reads)
         # Nothing was asked of the system if the request was never posted.
@@ -685,11 +696,12 @@ def _engineering(
     fields: list[tuple[str, str]],
     action: str = "run",
     compare: bool = False,
+    selected: list[str] | None = None,
 ) -> Row:
     return dict(
         id=name,
         files=files,
-        selected=list(files),
+        selected=selected or list(files),
         fields=[dict(source=source, keys=keys.split("/")) for source, keys in fields],
         compare=compare,
         action=action,
@@ -708,6 +720,15 @@ def engineering_cases(stage: str) -> list[tuple[Row, str]]:
     moved = dict(mill, **{"mill/b.json": '{"press":{"load":590}}'})
     loads = [("mill/a.json", "press/load"), ("mill/b.json", "press/load")]
     lines = "mill/a.json#/press/load = 640\nmill/b.json#/press/load = "
+    unauthorized = (
+        _engineering(
+            f"{stage[2:]}-denied",
+            {"gate/in.txt": "key=1\n", "gate/out.txt": "key=2\n"},
+            [("gate/out.txt", "key")],
+            selected=["gate/in.txt"],
+        ),
+        "",
+    )
     cases = dict(
         p6check=[
             (
@@ -734,6 +755,7 @@ def engineering_cases(stage: str) -> list[tuple[Row, str]]:
                 lines + "590\ndifference = 50",
             ),
             (_engineering("smoke-cancel", mill, loads, "cancel", True), ""),
+            unauthorized,
         ],
         p6demo=[
             (
@@ -768,6 +790,7 @@ def engineering_cases(stage: str) -> list[tuple[Row, str]]:
                 ),
                 "",
             ),
+            unauthorized,
         ],
     )
     return cases[stage]
@@ -873,6 +896,7 @@ def live_trials(budget: Budget) -> None:
                 outcome=row["outcome"],
                 work_s=row["work_s"],
                 setup_s=row["setup_s"],
+                cleanup_s=row.get("cleanup_s", 0.0),
                 model_calls=row["model_calls"],
                 prompt_tokens=row["prompt_tokens"],
                 completion_tokens=row["completion_tokens"],
@@ -904,14 +928,27 @@ def out_of_launch_time(started: float, now: float) -> bool:
 
 
 def require_frozen(path: Path, stage: str, current: Row) -> None:
-    """The comparison must run what the pilot selected from and what it first started with."""
+    """The comparison runs what the pilot selected from, or what was registered since."""
     if stage != "p6live":
         return
-    frozen = [e for e in journal(path) if e["event"] == "frozen"]
-    pilots = [e["inputs"] for e in frozen if e["stage"] == "p6pilot"]
-    lives = [e["inputs"] for e in frozen if e["stage"] == "p6live"]
-    if any(earlier != current for earlier in pilots[-1:] + lives[:1]):
+    frozen = journal(path)
+    registered = [
+        e["inputs"]
+        for e in frozen
+        if e["event"] == "reregistered" or e["event"] == "frozen" and e["stage"] == "p6pilot"
+    ]
+    lives = [e["inputs"] for e in frozen if e["event"] == "frozen" and e["stage"] == "p6live"]
+    if any(earlier != current for earlier in registered[-1:] or lives[:1]):
         raise BudgetError("frozen inputs changed since they were registered")
+
+
+def reregister(path: Path, reason: str, current: Row) -> None:
+    """A repair is allowed only while no scored comparison trial has been attempted."""
+    budget = Budget(path)
+    if any(name.startswith("dev-") for name in budget.attempted):
+        raise BudgetError("trials were already scored; the comparison is blocked")
+    budget.log("reregistered", reason=reason, inputs=current)
+    budget.close()
 
 
 def selected_method(path: Path) -> str:
@@ -921,31 +958,29 @@ def selected_method(path: Path) -> str:
 def frozen_inputs() -> Row:
     """Hashes of everything that must not change once scored calls begin."""
     root = Path(__file__).resolve().parent.parent
-    names = (
-        "benchmarks/p6_panel.py",
-        "benchmarks/p6_live.py",
-        "benchmarks/p6_report.py",
-        "services/broker/src/immortility_broker/local_read.py",
-        "services/broker/src/immortility_broker/read_fence.py",
-        "services/broker/src/immortility_broker/app.py",
-        "services/broker/src/immortility_broker/project_inspection.py",
-        "services/broker/src/immortility_broker/workspace.py",
-        "services/broker/src/immortility_broker/store.py",
-        "services/broker/src/immortility_broker/contracts.py",
-        "services/broker/src/immortility_broker/hermes_gateway.py",
-        "benchmarks/p4c_live.py",
-        "benchmarks/p5_live.py",
-        "scripts/phase5-local.ps1",
-        "scripts/phase5-capacity.ps1",
-    )
+    paths = [
+        *sorted((root / "services/broker/src").rglob("*.py")),
+        *sorted((root / "benchmarks").glob("*.py")),
+        root / "scripts/phase5-local.ps1",
+        root / "scripts/phase5-capacity.ps1",
+        root / "integrations/mcp-standard/agent_bridge.py",
+        root / "config/agent-bridge-runtime.json",
+    ]
     return {
-        name: hashlib.sha256((root / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-        for name in names
+        path.relative_to(root).as_posix(): hashlib.sha256(
+            path.read_bytes().replace(b"\r\n", b"\n")
+        ).hexdigest()
+        for path in paths
     }
 
 
-def main(stage: str) -> None:
+def main(stage: str, reason: str = "") -> None:
     path = RESULTS / JOURNAL
+    if stage == "reregister":
+        if not reason:
+            raise SystemExit("reregister needs a reason")
+        reregister(path, reason, frozen_inputs())
+        return
     if stage == "settle":
         Budget.settle(path)
         return
@@ -984,6 +1019,6 @@ def main(stage: str) -> None:
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1])
+        main(sys.argv[1], " ".join(sys.argv[2:]))
     except BrokerError as error:
         raise SystemExit(f"{error.code}: {error.message}") from None

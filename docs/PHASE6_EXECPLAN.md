@@ -53,10 +53,14 @@ about 1200 s of model work (limit 7200 s), 224-300 calls (limit 448) and under o
 
 - The 7200 s limit counts model work: from the task request to its terminal state, plus pilot generations and warm-up. Gateway start,
   resource waiting and cleanup are recorded separately, as the approved brief asks. Each attempt still has 180 s including setup.
+  (The demonstration run before 2026-12-22's last harness fix counted gateway shutdown as work; later runs do not.)
 - No attempt is repeated. A comparison interrupted by the launcher, the monitor or a harness fault may be resumed. An attempted but
   unscored trial is scored from what the journal recorded, or as a failure with its reservations marked unknown. The first harness
-  failure stops the launch. A safety stop can never be resumed and any safety stop fails the verdict. A resume is refused if any
-  hashed input differs from the pilot's or the first launch's.
+  failure stops the launch. A safety stop can never be resumed and any safety stop fails the verdict.
+- A resume is refused if any hashed input differs from the pilot's. An environment fault may resume unchanged. A code change is
+  allowed only while no comparison trial has been attempted, recorded with `p6_live reregister <reason>` and a committed diff.
+  After the first comparison attempt a needed code change blocks the comparison; it is reported BLOCKED, not rerun.
+- A run does not count unless the gateway reports its isolated state deleted and no copy remains; otherwise the campaign stops.
 - A fault before the task request is posted (port, gateway start, session) asked nothing of the system: the trial is recorded as void,
   the launch stops, and that trial may run on resume.
 - Accounting loss means a dispatch the broker counts that was not reserved, a sent call it does not count, or a reservation left
