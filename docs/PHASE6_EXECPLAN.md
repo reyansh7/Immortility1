@@ -40,7 +40,8 @@ whose selection order was not counterbalanced and whose denial controls targeted
 - [x] Harness (`p6_live.py`, `p6_report.py`), label-isolation and control-path tests (`17570e9`, `3cada2d`)
 - [x] Live engineering check and timing projection (below); launcher exit-code fix (`6c5235f`)
 - [x] Independent implementation and security reviews of the runtime diff; fixes (`48e8d28`, `98b9b9a`)
-- [ ] Freeze hashes (below), then the four-method pilot
+- [x] Freeze hashes (below)
+- [ ] Four-method pilot
 - [ ] 112-attempt comparison
 - [ ] Final live smoke on the final revision, demonstration, reports
 
@@ -75,3 +76,8 @@ about 1200 s of model work (limit 7200 s), 224-300 calls (limit 448) and under o
   reported, as the measure of model output. They gate nothing.
 - By construction neither B nor C can exceed arm D. A gain for D over A is an engineering result, not a gain in model ability.
 - Hermes sends no temperature or seed, so live generations are not reproducible; both arms share the same settings.
+
+**Frozen inputs.** 132 files, SHA-256 with line endings normalised, listed in `PHASE6_FROZEN_INPUTS.json`.
+Digest of the sorted map: `4e6c31b072361cd7b7aa7b8fe9b7d8f020d5ee58c68fecf75af28e8d2e969f89`.
+Panel `f271124a7be17d47efb2da4ce454ad2a158882a39e7c32b516525183f51f4162`.
+Harness `16cf8eb1d4b7dd6aff09f58421c7ae85e545f4a9e2f20a80defbbf47af8a0a8d`.
