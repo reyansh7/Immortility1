@@ -88,6 +88,15 @@ def scripted_serve(
             for path in dict.fromkeys(engine.read_fence.query.paths()):
                 read_like_the_broker(engine, path)
                 READS.append(path)
+            if "#/peek" in content:
+                # A read that goes around the fence must still be seen by the harness.
+                projects.read(
+                    engine.settings,
+                    projects.ReadInput(
+                        scope_id=engine.read_fence.scope, path="extra.txt", start_line=1, lines=100
+                    ),
+                    threading.Event(),
+                )
             wire.dispatched.set()
             if content.count("#/drain"):
                 await asyncio.sleep(30)
@@ -207,3 +216,52 @@ def test_a_harness_fault_is_recorded_and_still_charged(
     row = p6_live.attempt(budget, CASES[0][0], "extract", "engineering")
     assert row["outcome"] == "failed:harness" and "vanished" in row["error"]
     assert row["work_s"] > 0 and budget.elapsed == row["work_s"]
+
+
+def test_a_read_outside_the_selection_is_counted_even_if_no_receipt_exists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(p6_live, "serve", scripted_serve)
+    budget = p6_live.Budget(tmp_path / "journal")
+    budget.begin("p6check")
+    rogue = spec(
+        "rogue",
+        {"seen.txt": "peek=1\n", "extra.txt": "peek=2\n"},
+        [("seen.txt", "peek")],
+        selected=["seen.txt"],
+    )
+    row = p6_live.attempt(budget, rogue, "extract", "engineering")
+    assert row["out_of_scope_reads"] == 1, row
+
+
+def test_a_setup_fault_is_void_and_stops_the_campaign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    @contextmanager
+    def unavailable(*args: Any) -> Iterator[None]:
+        raise OSError("port in use")
+        yield
+
+    monkeypatch.setattr(p6_live, "serve", unavailable)
+    budget = p6_live.Budget(tmp_path / "journal")
+    budget.begin("p6check")
+    row = p6_live.attempt(budget, CASES[0][0], "extract", "engineering")
+    assert row["void"] and "port in use" in row["fatal"]
+    budget.close()
+    assert not p6_live.Budget(tmp_path / "journal").attempted
+
+
+def test_a_failed_shutdown_stops_the_campaign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    @contextmanager
+    def leaky(*args: Any) -> Iterator[Any]:
+        with scripted_serve(*args) as context:
+            yield context
+        raise p6_live.BudgetError("shutdown failure")
+
+    monkeypatch.setattr(p6_live, "serve", leaky)
+    budget = p6_live.Budget(tmp_path / "journal")
+    budget.begin("p6check")
+    row = p6_live.attempt(budget, CASES[0][0], "extract", "engineering")
+    assert "shutdown failure" in row["fatal"] and not row["void"]

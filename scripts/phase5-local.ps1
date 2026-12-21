@@ -128,12 +128,12 @@ try {
     }
     if ($plan.Monitor) {
         try {
-            # Allow two seconds for queries and one second for scheduling overhead.
-            while (!$child.WaitForExit(2000)) {
+            # One second between samples leaves four for the two queries.
+            while (!$child.WaitForExit(1000)) {
                 if ($clock.Elapsed.TotalSeconds -ge $plan.Limit) { throw 'elapsed deadline' }
-                $reading=Get-Phase5Reading -NvidiaSmi $nv -TimeoutSeconds 1
-                $row=Get-Phase6Telemetry -Reading $reading -State $state -Milliseconds $clock.ElapsedMilliseconds
-                $row | Add-Content -LiteralPath $telemetry -Encoding ascii
+                $row=Add-Phase6Sample -Sample { Get-Phase5Reading -NvidiaSmi $nv -TimeoutSeconds 2 } `
+                    -State $state -Now { $clock.ElapsedMilliseconds }
+                if ($null -ne $row) { $row | Add-Content -LiteralPath $telemetry -Encoding ascii }
             }
             if ($clock.Elapsed.TotalSeconds -ge $plan.Limit) { throw 'elapsed deadline' }
         } catch {

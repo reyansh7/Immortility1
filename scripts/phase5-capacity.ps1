@@ -93,3 +93,17 @@ function Start-PhaseChild {
     $null=$child.Handle
     $child
 }
+
+function Add-Phase6Sample {
+    param(
+        [Parameter(Mandatory)][scriptblock]$Sample,
+        [Parameter(Mandatory)][hashtable]$State,
+        [Parameter(Mandatory)][scriptblock]$Now
+    )
+    try { $reading=& $Sample } catch {
+        # One slow query is not lost telemetry while the last good sample is within 5 s.
+        if ((& $Now) - $State.Last -gt 5000) { throw }
+        return
+    }
+    Get-Phase6Telemetry -Reading $reading -State $State -Milliseconds (& $Now)
+}

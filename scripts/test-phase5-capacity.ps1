@@ -60,6 +60,17 @@ foreach ($case in @(
     catch { if ($_.Exception.Message -ne $case.Reason) { throw }; $rejected = $true }
     if (!$rejected) { throw "Expected $($case.Reason)" }
 }
+# One slow query is tolerated only while the last good sample is recent.
+$monitor = @{Last=10000}
+$slow = { throw 'GPU telemetry timeout' }
+if ($null -ne (Add-Phase6Sample -Sample $slow -State $monitor -Now { 14000 })) { throw 'Invented a sample' }
+$rejected = $false
+try { $null = Add-Phase6Sample -Sample $slow -State $monitor -Now { 15001 } }
+catch { if ($_.Exception.Message -ne 'GPU telemetry timeout') { throw }; $rejected = $true }
+if (!$rejected) { throw 'Lost telemetry was accepted' }
+$row = Add-Phase6Sample -Sample { $normal } -State $monitor -Now { 14500 }
+if ($row -ne '14,1048576,7676,8188,100') { throw "Wrong sample row: $row" }
+
 # A redirected child must still report how it ended.
 $capture = Join-Path ([IO.Path]::GetTempPath()) "p6-child-$PID"
 foreach ($code in 0,3) {

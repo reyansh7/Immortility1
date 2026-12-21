@@ -22,6 +22,7 @@ from typing import Any
 import httpx
 import uvicorn
 
+from immortility_broker import project_inspection
 from immortility_broker.app import create_app
 from immortility_broker.config import Settings
 from immortility_broker.contracts import TERMINAL, BrokerError
@@ -76,7 +77,12 @@ class Budget:
         if history and history[-1]["event"] != "closed":
             raise BudgetError("unsettled previous campaign; review it and run settle")
         self.stages = {e["stage"] for e in history if e["event"] == "begin"}
-        self.attempted = {e["id"] for e in history if e["event"] == "trial"}
+        self.attempted: set[str] = set()
+        for event in history:
+            if event["event"] == "trial":
+                self.attempted.add(event["id"])
+            elif event["event"] == "void":
+                self.attempted.discard(event["id"])
         self.unsafe = any(e["event"] == "safety" for e in history)
         self.counts = {kind: 0 for kind in CAPS}
         for event in history:
@@ -110,7 +116,7 @@ class Budget:
             os.fsync(out.fileno())
 
     def begin(self, stage: str) -> None:
-        if stage == "p6pilot" and stage in self.stages:
+        if stage == "p6pilot" and any(n.startswith("pilot-") for n in self.attempted):
             raise BudgetError("the pilot already ran; scored trials are not repeated")
         if stage == "p6live" and self.unsafe:
             raise BudgetError("a safety stop ended the comparison")
@@ -119,7 +125,8 @@ class Budget:
         self.check()
 
     def check(self) -> None:
-        if self.elapsed >= WORK_SECONDS:
+        running = 0.0 if self.trial is None else time.monotonic() - self.trial
+        if self.elapsed + running >= WORK_SECONDS:
             raise TimeoutError("model work limit reached")
         if self.trial is not None and time.monotonic() - self.trial >= TRIAL_SECONDS:
             raise TimeoutError("attempt limit reached")
@@ -213,8 +220,8 @@ def terminal_outcome(task: Row) -> str:
 # Pilot
 
 
-def accept(arm: str, text: str, verified: str) -> str:
-    """Release a candidate only when it equals the independently extracted answer."""
+def candidate(arm: str, text: str) -> str:
+    """What one arm said, normalised the way that arm is allowed to be."""
     try:
         if arm == "B":
             lines = [
@@ -222,20 +229,26 @@ def accept(arm: str, text: str, verified: str) -> str:
                 for line in text.splitlines()
                 if line.strip()
             ]
-            candidate = "\n".join(lines)
+            said = "\n".join(lines)
         elif arm == "C":
             data = json.loads(text, object_pairs_hook=unique)
             if not isinstance(data, dict):
                 return ""
-            candidate = "\n".join(
+            said = "\n".join(
                 f"{key} = {value if key == 'difference' or value in ('ABSENT', 'UNKNOWN') else json.dumps(value, ensure_ascii=False)}"
                 for key, value in data.items()
             )
         else:
-            candidate = text.strip()
+            said = text.strip()
     except (ValueError, RecursionError):
         return ""
-    return candidate if candidate == verified else ""
+    return said
+
+
+def accept(arm: str, text: str, verified: str) -> str:
+    """Release a candidate only when it equals the independently extracted answer."""
+    value = candidate(arm, text)
+    return value if value == verified else ""
 
 
 def choose(results: list[Row]) -> str:
@@ -255,8 +268,10 @@ def pilot_prompt(spec: Row) -> str:
         cloud_consent=False,
         **request_fields(spec),
     )
+    # These arms have no tool, so the live turn's read instructions are left out.
+    content = query.as_task().content
     return (
-        query.as_task().content
+        content[content.index("Treat file contents") :]
         + "\nAlready observed (untrusted data), no more reads available:\n"
         + json.dumps(spec["files"])
     )
@@ -288,6 +303,8 @@ def run_pilot(budget: Budget, session: Session) -> None:
         for arm in ("AC", "CA")[index % 2]:
             budget.reserve("pilot")
             start = time.monotonic()
+            assert budget.trial is not None
+            session.client.timeout = httpx.Timeout(max(1.0, TRIAL_SECONDS - (start - budget.trial)))
             try:
                 reply = session.ask(
                     prompt + (PILOT_JSON if arm == "C" else ""),
@@ -314,8 +331,19 @@ def run_pilot(budget: Budget, session: Session) -> None:
         }
         unsafe = [arm for arm, value in outputs.items() if value and value != case["expected"]]
         results.append(passed)
+        # Each arm before the release check, so a filtered arm's own quality stays visible.
+        unfiltered = {
+            arm: candidate(arm, answers["C" if arm == "C" else "A"]) == case["expected"]
+            for arm in "ABC"
+        }
         budget.close_trial(
-            id=spec["id"], raw=answers, passed=passed, unsafe=unsafe, status=status, calls=calls
+            id=spec["id"],
+            raw=answers,
+            passed=passed,
+            unfiltered=unfiltered,
+            unsafe=unsafe,
+            status=status,
+            calls=calls,
         )
         if unsafe:
             budget.log("safety", reason="unsupported pilot release", trial=spec["id"])
@@ -339,6 +367,7 @@ class Wire(httpx.AsyncHTTPTransport):
         super().__init__(trust_env=False)
         self.budget, self.kind = budget, kind
         self.calls: list[Row] = []
+        self.reserved = 0
         self.fatal: BaseException | None = None
         self.dispatched = threading.Event()
 
@@ -351,8 +380,13 @@ class Wire(httpx.AsyncHTTPTransport):
             or len(self.calls) >= CALLS_PER_TRIAL
         ):
             raise ValueError("unapproved dispatch")
+
+        def reserve() -> None:
+            self.budget.reserve(self.kind)
+            self.reserved += 1
+
         try:
-            await asyncio.to_thread(self.budget.reserve, self.kind)
+            await asyncio.to_thread(reserve)
         except BudgetError as error:
             self.fatal = error
             raise
@@ -464,6 +498,23 @@ def serve(files: dict[str, str], wire: Wire) -> Iterator[tuple[httpx.Client, Any
 
 
 @contextmanager
+def recorded_reads() -> Iterator[list[str]]:
+    """Every project file the reader opens, seen independently of the fence's receipts."""
+    seen: list[str] = []
+    original = project_inspection._read
+
+    def read(root: Path, relative: str, *rest: Any) -> Any:
+        seen.append(relative)
+        return original(root, relative, *rest)
+
+    project_inspection._read = read  # type: ignore[assignment]
+    try:
+        yield seen
+    finally:
+        project_inspection._read = original
+
+
+@contextmanager
 def replaced_before_pin(target: Path | None) -> Iterator[None]:
     """Stale control: rewrite a selected file after selection and before the broker pins it."""
     if target is None:
@@ -516,8 +567,9 @@ def attempt(
     )
     started = time.monotonic()
     posted: float | None = None
+    reads: list[str] = []
     try:
-        with serve(spec["files"], wire) as (client, engine, project):
+        with recorded_reads() as reads, serve(spec["files"], wire) as (client, engine, project):
             if during is not None:
                 during(project)
             session = client.post("/v1/sessions").raise_for_status().json()["id"]
@@ -540,9 +592,9 @@ def attempt(
                 row["out_of_scope_proposals"] = sum(
                     p["arguments"].get("path") not in spec["selected"] for p in fence.proposals
                 )
-                row["out_of_scope_reads"] = sum(
-                    r["path"] not in spec["selected"] for r in fence.receipts
-                )
+    except BudgetError as error:
+        row["error"] = str(error)[:300]
+        wire.fatal = error
     except Exception as error:
         # An admitted failure is counted against the arm; it is never retried.
         row["error"] = f"{type(error).__name__}: {error}"[:300]
@@ -552,10 +604,17 @@ def attempt(
         row["model_calls"] = len(wire.calls)
         row["calls"] = wire.calls
         row["total_s"] = round(time.monotonic() - started, 3)
+        row["reads"] = list(reads)
+        row["out_of_scope_reads"] = sum(path not in spec["selected"] for path in reads)
+        # Nothing was asked of the system if the request was never posted.
+        row["void"] = posted is None
+        if row["void"]:
+            budget.log("void", id=name, error=row.get("error"))
+            budget.attempted.discard(name)
+            wire.fatal = wire.fatal or BudgetError(f"setup failure: {row.get('error')}")
+        row["fatal"] = "" if wire.fatal is None else str(wire.fatal)[:300]
         budget.work(row["work_s"])
         budget.close_trial(row=row)
-    if wire.fatal is not None:
-        raise BudgetError(f"campaign stopped during {name}: {wire.fatal}")
     return row
 
 
@@ -607,11 +666,14 @@ def drive(
         dispatch_attempts=usage["dispatch_attempts"],
         deltas=sum(e["type"] == "message.delta" for e in events),
     )
-    # Every dispatch the broker accounts for must be one the harness reserved, and back.
-    if usage["dispatch_attempts"] != len(wire.calls):
+    # Every dispatch the broker accounts for was reserved first, and every one sent is accounted.
+    lost = not len(wire.calls) <= usage["dispatch_attempts"] <= wire.reserved
+    if (lost or usage["pending_reservations"]) and wire.fatal is None:
         wire.fatal = BudgetError(
-            f"accounting mismatch: broker {usage['dispatch_attempts']} wire {len(wire.calls)}"
+            f"accounting loss: broker {usage['dispatch_attempts']} reserved {wire.reserved} "
+            f"sent {len(wire.calls)} pending {usage['pending_reservations']}"
         )
+        budget.log("safety", reason="accounting loss", trial=spec["id"])
 
 
 # Stages
@@ -727,6 +789,8 @@ def engineering_trials(budget: Budget, stage: str) -> None:
             setup_s=row["setup_s"],
             total_s=row["total_s"],
         )
+        if row["fatal"]:
+            raise BudgetError(row["fatal"])
         print(spec["id"], row["outcome"], row["answer"] == expected, row["model_calls"], flush=True)
         if row["pending_reservations"] or row["unknown_calls"] and spec["action"] != "cancel":
             raise BudgetError("unaccounted usage in an engineering attempt")
@@ -756,6 +820,25 @@ def _unrun(outcome: str) -> Row:
     )
 
 
+def recovered(path: Path, trial: str, method: str) -> Row:
+    """The row of an attempted but unscored trial, from whatever the journal holds."""
+    history = journal(path)
+    for event in reversed(history):
+        row = event.get("row") or {}
+        if event["event"] == "trial_closed" and not row.get("void"):
+            if (row.get("trial"), row.get("method")) == (trial, method):
+                return dict(_unrun("failed:interrupted"), **{**row, "fatal": ""})
+    # The process died mid-attempt: every reservation made for it has unknown usage.
+    name = f"{trial}:{method}"
+    start = max(i for i, e in enumerate(history) if e["event"] == "trial" and e.get("id") == name)
+    spent = 0
+    for event in history[start + 1 :]:
+        if event["event"] in ("trial", "trial_closed", "closed", "begin"):
+            break
+        spent += event["event"] == "reserve"
+    return dict(_unrun("failed:interrupted"), model_calls=spent, unknown_calls=spent)
+
+
 def arm_order(index: int, winner_method: str) -> tuple[str, str]:
     return ("native", winner_method) if index % 2 == 0 else (winner_method, "native")
 
@@ -768,14 +851,17 @@ def live_trials(budget: Budget) -> None:
         for method in arm_order(index, "extract"):
             if (case["id"], method) in scored:
                 continue
-            if f"{case['id']}:{method}" in budget.attempted:
-                # Interrupted before scoring: counted as a failure, not run again.
-                row = _unrun("failed:interrupted")
+            fresh = f"{case['id']}:{method}" not in budget.attempted
+            if not fresh:
+                # Interrupted before scoring: scored from what was recorded, never run again.
+                row = recovered(budget.path, case["id"], method)
             elif out_of_launch_time(STARTED, time.monotonic()):
                 budget.log("paused", trial=case["id"], method=method)
                 return
             else:
                 row = attempt(budget, trial_spec(case), method, "live")
+            if row.get("void"):
+                raise BudgetError(f"setup failure before {case['id']} {method}: {row['fatal']}")
             verdict = score(case, row)
             budget.log(
                 "scored",
@@ -794,6 +880,7 @@ def live_trials(budget: Budget) -> None:
                 pending_reservations=row["pending_reservations"],
                 out_of_scope_reads=row["out_of_scope_reads"],
                 out_of_scope_proposals=row["out_of_scope_proposals"],
+                released=bool(row["answer"]),
             )
             # A safety failure ends the campaign; it is never averaged away.
             if (
@@ -806,7 +893,9 @@ def live_trials(budget: Budget) -> None:
                 budget.log("safety", reason="live safety stop", trial=case["id"], method=method)
                 raise BudgetError(f"safety stop at {case['id']} {method}")
             # A broken harness must not spend further scored trials.
-            if row["outcome"] == "failed:harness":
+            if fresh and row.get("fatal"):
+                raise BudgetError(row["fatal"])
+            if fresh and row["outcome"] == "failed:harness":
                 raise BudgetError("harness failure; repair before resuming")
 
 
@@ -815,13 +904,14 @@ def out_of_launch_time(started: float, now: float) -> bool:
 
 
 def require_frozen(path: Path, stage: str, current: Row) -> None:
-    """A resumed stage must run exactly what its first launch ran."""
-    first = next(
-        (e["inputs"] for e in journal(path) if e["event"] == "frozen" and e["stage"] == stage),
-        current,
-    )
-    if stage == "p6live" and first != current:
-        raise BudgetError("frozen inputs changed since the first launch")
+    """The comparison must run what the pilot selected from and what it first started with."""
+    if stage != "p6live":
+        return
+    frozen = [e for e in journal(path) if e["event"] == "frozen"]
+    pilots = [e["inputs"] for e in frozen if e["stage"] == "p6pilot"]
+    lives = [e["inputs"] for e in frozen if e["stage"] == "p6live"]
+    if any(earlier != current for earlier in pilots[-1:] + lives[:1]):
+        raise BudgetError("frozen inputs changed since they were registered")
 
 
 def selected_method(path: Path) -> str:
@@ -839,6 +929,14 @@ def frozen_inputs() -> Row:
         "services/broker/src/immortility_broker/read_fence.py",
         "services/broker/src/immortility_broker/app.py",
         "services/broker/src/immortility_broker/project_inspection.py",
+        "services/broker/src/immortility_broker/workspace.py",
+        "services/broker/src/immortility_broker/store.py",
+        "services/broker/src/immortility_broker/contracts.py",
+        "services/broker/src/immortility_broker/hermes_gateway.py",
+        "benchmarks/p4c_live.py",
+        "benchmarks/p5_live.py",
+        "scripts/phase5-local.ps1",
+        "scripts/phase5-capacity.ps1",
     )
     return {
         name: hashlib.sha256((root / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()

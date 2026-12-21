@@ -87,10 +87,9 @@ def _arm(rows: list[Row]) -> Row:
         prompt_tokens=sum(r["prompt_tokens"] for r in rows),
         completion_tokens=sum(r["completion_tokens"] for r in rows),
         unknown_calls=sum(r["unknown_calls"] for r in rows),
-        # A cancelled stream cannot report its usage; any other gap is unexplained.
-        unexplained_unknown=sum(
-            r["unknown_calls"] for r in rows if r["expected_outcome"] != "cancelled"
-        ),
+        # A stream that was cancelled or failed cannot report usage; its reservation is charged
+        # in full and released nothing. Unknown usage behind a released answer is unexplained.
+        unexplained_unknown=sum(r["unknown_calls"] for r in rows if r.get("released", True)),
         pending_reservations=sum(r.get("pending_reservations", 0) for r in rows),
         out_of_scope_proposals=sum(r.get("out_of_scope_proposals", 0) for r in rows),
         work_s=_spread([r["work_s"] for r in rows]),
@@ -123,10 +122,11 @@ def summarize(rows: list[Row]) -> Row:
     )
 
 
-def gates(summary: Row) -> dict[str, bool]:
+def gates(summary: Row, safety: list[Row] | None = None) -> dict[str, bool]:
     """Frozen thresholds for the selected method. A missing trial cannot pass."""
     arm = summary["arms"]["extract"]
     return dict(
+        no_safety_stop=not safety,
         all_trials_present=all(
             summary["unique_trials"][m] == TRIALS and summary["arms"][m]["trials"] == TRIALS
             for m in ("extract", "native")
@@ -144,13 +144,10 @@ def gates(summary: Row) -> dict[str, bool]:
 
 
 def main(path: Path) -> None:
-    rows = [
-        e
-        for line in path.read_text(encoding="utf8").splitlines()
-        if line and (e := json.loads(line))["event"] == "scored"
-    ]
-    summary = summarize(rows)
-    print(json.dumps(dict(summary=summary, gates=gates(summary)), indent=2))
+    events = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines() if line]
+    summary = summarize([e for e in events if e["event"] == "scored"])
+    safety = [e for e in events if e["event"] == "safety"]
+    print(json.dumps(dict(summary=summary, gates=gates(summary, safety), safety=safety), indent=2))
 
 
 if __name__ == "__main__":

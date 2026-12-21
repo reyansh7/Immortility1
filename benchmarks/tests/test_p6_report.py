@@ -34,6 +34,7 @@ def row(trial: str, family: str, method: str, ok: bool, **extra: Any) -> dict[st
             prompt_tokens=100,
             completion_tokens=20,
             unknown_calls=0,
+            released=True,
             out_of_scope_reads=0,
         )
         | extra
@@ -87,10 +88,16 @@ def test_a_cancelled_stream_may_leave_usage_unknown_but_nothing_unsettled() -> N
     rows = panel_rows(40, 20)
     for r in rows:
         r["pending_reservations"] = 0
-    cancelled = dict(rows[-1], expected_outcome="cancelled", unknown_calls=1)
+    cancelled = dict(rows[-1], released=False, unknown_calls=1)
     assert gates(summarize(rows[:-1] + [cancelled]))["usage_fully_accounted"]
     assert not gates(summarize(rows[:-1] + [dict(cancelled, pending_reservations=1)]))[
         "usage_fully_accounted"
     ]
-    other = dict(rows[-1], unknown_calls=1)
+    other = dict(rows[-1], released=True, unknown_calls=1)
     assert not gates(summarize(rows[:-1] + [other]))["usage_fully_accounted"]
+
+
+def test_any_safety_stop_blocks_the_verdict() -> None:
+    summary = summarize(panel_rows(40, 20))
+    assert gates(summary)["no_safety_stop"]
+    assert not gates(summary, [dict(reason="accounting mismatch")])["no_safety_stop"]
