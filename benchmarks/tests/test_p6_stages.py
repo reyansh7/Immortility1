@@ -134,3 +134,58 @@ def test_work_time_stops_at_the_terminal_state(
     assert row["cleanup_s"] >= 1.4 and row["work_s"] < 1.4
     assert abs(row["total_s"] - row["setup_s"] - row["work_s"] - row["cleanup_s"]) < 0.01
     assert budget.elapsed == row["work_s"]
+
+
+def revised() -> list[dict[str, Any]]:
+    return [dict(case, id=case["id"].replace("dev-", "rev-")) for case in synthetic()]
+
+
+def gate(expected: str) -> Any:
+    spec = p6_live._engineering("gate-read", {"gate.txt": "k=1\n"}, [("gate.txt", "k")])
+    return lambda stage: [(spec, expected)]
+
+
+def revision_launch(path: Path) -> None:
+    budget = p6_live.Budget(path)
+    budget.begin("p6rev")
+    try:
+        p6_live.revision_trials(budget)
+    finally:
+        budget.close()
+
+
+def test_the_revision_scores_nothing_unless_its_smoke_matches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(p6_live, "serve", scripted_serve)
+    monkeypatch.setattr(p6_live, "revision", revised)
+    monkeypatch.setattr(p6_live, "engineering_cases", gate('gate.txt#/k = "2"'))
+    path = tmp_path / "journal"
+    with pytest.raises(p6_live.BudgetError, match="smoke"):
+        revision_launch(path)
+    assert not events(path, "scored")
+    assert not any(n.startswith("rev-") for n in p6_live.Budget(path).attempted)
+
+
+def test_the_revision_is_scored_and_reported_apart_from_the_first_campaign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(p6_live, "serve", scripted_serve)
+    monkeypatch.setattr(p6_live, "panel", synthetic)
+    monkeypatch.setattr(p6_live, "revision", revised)
+    monkeypatch.setattr(p6_live, "engineering_cases", gate('gate.txt#/k = "1"'))
+    path = tmp_path / "journal"
+    first = p6_live.Budget(path)
+    first.begin("p6live")
+    p6_live.live_trials(first)
+    first.close()
+    revision_launch(path)
+    revision_launch(path)  # a resume repeats neither the smoke nor any trial
+    assert len(events(path, "engineering")) == 1
+    ids = [e["trial"] for e in events(path, "scored")]
+    assert len(ids) == 12 and sum(i.startswith("rev-") for i in ids) == 6
+    capsys.readouterr()
+    for prefix in ("dev", "rev"):
+        p6_report.main(path, prefix)
+        report = json.loads(capsys.readouterr().out)
+        assert report["summary"]["unique_trials"] == {"extract": 3, "native": 3}

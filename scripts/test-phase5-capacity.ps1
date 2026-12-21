@@ -71,6 +71,9 @@ if (!$rejected) { throw 'Lost telemetry was accepted' }
 $row = Add-Phase6Sample -Sample { $normal } -State $monitor -Now { 14500 }
 if ($row -ne '14,1048576,7676,8188,100') { throw "Wrong sample row: $row" }
 
+$revision = Get-PhasePanel -Panel 'p6rev'
+if ($revision.Prefix -ne 'p6-rev' -or !$revision.Monitor) { throw 'The revision panel is not monitored' }
+
 # A redirected child must still report how it ended.
 $capture = Join-Path ([IO.Path]::GetTempPath()) "p6-child-$PID"
 foreach ($code in 0,3) {

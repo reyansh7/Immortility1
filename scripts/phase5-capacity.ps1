@@ -44,7 +44,7 @@ function Wait-Phase5Capacity {
 
 function Get-PhasePanel {
     param([Parameter(Mandatory)][string]$Panel)
-    if ($Panel -cmatch '^p6(pilot|live|smoke|check|demo)$') {
+    if ($Panel -cmatch '^p6(pilot|live|smoke|check|demo|rev)$') {
         return @{Arguments="-m benchmarks.p6_live $Panel"; Prefix="p6-$($Matches[1])"; Limit=7200; Monitor=$true}
     }
     $limit = @{baseline=540;reads=1920;pairs=720;cancel=240;stop=900}[$Panel]

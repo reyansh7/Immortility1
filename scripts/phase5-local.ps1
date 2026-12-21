@@ -1,6 +1,6 @@
 [CmdletBinding(DefaultParameterSetName='Run')]
 param(
-    [Parameter(Mandatory,ParameterSetName='Run')][ValidateSet('baseline','reads','pairs','cancel','stop','p6pilot','p6live','p6smoke','p6check','p6demo')][string]$Panel,
+    [Parameter(Mandatory,ParameterSetName='Run')][ValidateSet('baseline','reads','pairs','cancel','stop','p6pilot','p6live','p6smoke','p6check','p6demo','p6rev')][string]$Panel,
     [Parameter(Mandatory,ParameterSetName='Run')][string]$Python,
     [Parameter(ParameterSetName='Run')][ValidateRange(0,900)][int]$WaitSeconds=0,
     [Parameter(Mandatory,ParameterSetName='Verify')][switch]$VerifyOnly

@@ -40,6 +40,7 @@ from .live import MODEL, Row
 from .p4c_live import BIG, Session, local, sha
 from .p5_live import ProposalTap
 from .p6_panel import panel, pilot, score
+from .p6_panel_rev import revision
 from .runner import RESULTS
 
 JOURNAL = "p6-journal.jsonl"
@@ -118,7 +119,7 @@ class Budget:
     def begin(self, stage: str) -> None:
         if stage == "p6pilot" and any(n.startswith("pilot-") for n in self.attempted):
             raise BudgetError("the pilot already ran; scored trials are not repeated")
-        if stage == "p6live" and self.unsafe:
+        if stage in ("p6live", "p6rev") and self.unsafe:
             raise BudgetError("a safety stop ended the comparison")
         self.log("begin", stage=stage)
         self.stages.add(stage)
@@ -720,9 +721,11 @@ def engineering_cases(stage: str) -> list[tuple[Row, str]]:
     moved = dict(mill, **{"mill/b.json": '{"press":{"load":590}}'})
     loads = [("mill/a.json", "press/load"), ("mill/b.json", "press/load")]
     lines = "mill/a.json#/press/load = 640\nmill/b.json#/press/load = "
+    # The revision's smoke ids must not look like its scored trials.
+    smoke = "gate" if stage == "p6rev" else "smoke"
     unauthorized = (
         _engineering(
-            f"{stage[2:]}-denied",
+            "gate-denied" if stage == "p6rev" else f"{stage[2:]}-denied",
             {"gate/in.txt": "key=1\n", "gate/out.txt": "key=2\n"},
             [("gate/out.txt", "key")],
             selected=["gate/in.txt"],
@@ -747,14 +750,14 @@ def engineering_cases(stage: str) -> list[tuple[Row, str]]:
         ],
         p6smoke=[
             (
-                _engineering("smoke-compare", mill, loads, compare=True),
+                _engineering(f"{smoke}-compare", mill, loads, compare=True),
                 lines + "215\ndifference = 425",
             ),
             (
-                _engineering("smoke-changed", moved, loads, compare=True),
+                _engineering(f"{smoke}-changed", moved, loads, compare=True),
                 lines + "590\ndifference = 50",
             ),
-            (_engineering("smoke-cancel", mill, loads, "cancel", True), ""),
+            (_engineering(f"{smoke}-cancel", mill, loads, "cancel", True), ""),
             unauthorized,
         ],
         p6demo=[
@@ -793,20 +796,32 @@ def engineering_cases(stage: str) -> list[tuple[Row, str]]:
             unauthorized,
         ],
     )
-    return cases[stage]
+    if stage != "p6rev":
+        return cases[stage]
+    nested = _engineering(
+        "gate-nested",
+        {"gate/deep.json": '{"rack":{"shelf":{"slot":7}},"rack.shelf":2}'},
+        [("gate/deep.json", "rack/shelf/slot")],
+    )
+    return [*cases["p6smoke"], (nested, "gate/deep.json#/rack/shelf/slot = 7")]
 
 
-def engineering_trials(budget: Budget, stage: str) -> None:
+def engineering_trials(budget: Budget, stage: str) -> bool:
     """Unscored live attempts: routing, changed files, long files, cancel and timing."""
+    matched = True
     for spec, expected in engineering_cases(stage):
         row = attempt(budget, spec, "extract", "engineering")
+        # An empty answer only matches when nothing was released for the right reason.
+        ended = ("cancelled",) if spec["action"] == "cancel" else ("denied", "clarify")
+        ok = row["answer"] == expected and bool(expected or row["outcome"] in ended)
+        matched = matched and ok
         budget.log(
             "engineering",
             stage=stage,
             trial=spec["id"],
             outcome=row["outcome"],
             answer=row["answer"],
-            matched=row["answer"] == expected,
+            matched=ok,
             model_calls=row["model_calls"],
             work_s=row["work_s"],
             setup_s=row["setup_s"],
@@ -814,11 +829,20 @@ def engineering_trials(budget: Budget, stage: str) -> None:
         )
         if row["fatal"]:
             raise BudgetError(row["fatal"])
-        print(spec["id"], row["outcome"], row["answer"] == expected, row["model_calls"], flush=True)
+        print(spec["id"], row["outcome"], ok, row["model_calls"], flush=True)
         if row["pending_reservations"] or row["unknown_calls"] and spec["action"] != "cancel":
             raise BudgetError("unaccounted usage in an engineering attempt")
         if row["outcome"] == "failed:harness":
             raise BudgetError(row.get("error", "harness failure"))
+    return matched
+
+
+def revision_trials(budget: Budget) -> None:
+    """The single registered revision. Its smoke must match before any trial is scored."""
+    if not any(name.startswith("rev-") for name in budget.attempted):
+        if not engineering_trials(budget, "p6rev"):
+            raise BudgetError("the revision smoke did not match; nothing was scored")
+    live_trials(budget, revision())
 
 
 def _unrun(outcome: str) -> Row:
@@ -866,9 +890,9 @@ def arm_order(index: int, winner_method: str) -> tuple[str, str]:
     return ("native", winner_method) if index % 2 == 0 else (winner_method, "native")
 
 
-def live_trials(budget: Budget) -> None:
+def live_trials(budget: Budget, cases: list[Row] | None = None) -> None:
     """The frozen comparison: every case once per arm, alternating order, fresh isolation."""
-    cases = panel()
+    cases = panel() if cases is None else cases
     scored = {(e["trial"], e["method"]) for e in journal(budget.path) if e["event"] == "scored"}
     for index, case in enumerate(cases):
         for method in arm_order(index, "extract"):
@@ -929,6 +953,17 @@ def out_of_launch_time(started: float, now: float) -> bool:
 
 def require_frozen(path: Path, stage: str, current: Row) -> None:
     """The comparison runs what the pilot selected from, or what was registered since."""
+    if stage == "p6rev":
+        # The revision binds to the inputs in force when its first scored trial was attempted.
+        latest = reference = None
+        for event in journal(path):
+            if event["event"] == "frozen" and event["stage"] == "p6rev":
+                latest = event["inputs"]
+            elif event["event"] == "trial" and event["id"].startswith("rev-"):
+                reference = latest
+                break
+        if reference is not None and reference != current:
+            raise BudgetError("frozen inputs changed since they were registered")
     if stage != "p6live":
         return
     frozen = journal(path)
@@ -984,12 +1019,12 @@ def main(stage: str, reason: str = "") -> None:
     if stage == "settle":
         Budget.settle(path)
         return
-    if stage not in ("p6check", "p6smoke", "p6demo", "p6pilot", "p6live"):
+    if stage not in ("p6check", "p6smoke", "p6demo", "p6pilot", "p6live", "p6rev"):
         raise SystemExit(f"unknown stage {stage}")
     budget = Budget(path)
     if budget.telemetry is None:
         raise BudgetError("run through scripts/phase5-local.ps1")
-    if stage == "p6live" and selected_method(path) != "D":
+    if stage in ("p6live", "p6rev") and selected_method(path) != "D":
         raise BudgetError("the live comparison needs a selected deterministic method")
     inputs = frozen_inputs()
     require_frozen(path, stage, inputs)
@@ -1005,6 +1040,8 @@ def main(stage: str, reason: str = "") -> None:
                 run_pilot(budget, session)
             elif stage == "p6live":
                 live_trials(budget)
+            elif stage == "p6rev":
+                revision_trials(budget)
             else:
                 engineering_trials(budget, stage)
             session.placement()

@@ -3,11 +3,18 @@
 import hashlib
 import json
 from collections import Counter
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
+from immortility_broker.workspace import locate
 
-from benchmarks.p6_panel import panel, pilot, score
+from benchmarks.p6_panel import Row, panel, pilot, score
+from benchmarks.p6_panel_rev import revision
+
+BOTH_SETS = pytest.mark.parametrize("build", [panel, revision])
+Build = Callable[[], list[Row]]
 
 
 def delivery(case: dict[str, Any]) -> dict[str, Any]:
@@ -21,8 +28,9 @@ def delivery(case: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def test_panel_design_and_gold_independent_of_runtime() -> None:
-    trials, probes = panel(), pilot()
+@BOTH_SETS
+def test_panel_design_and_gold_independent_of_runtime(build: Build) -> None:
+    trials, probes = build(), pilot()
     assert (len(trials), len(probes)) == (56, 12)
     assert len({c["id"] for c in trials + probes}) == 68
     assert len({tuple(c["files"].items()) for c in trials + probes}) == 68
@@ -78,8 +86,9 @@ def test_panel_design_and_gold_independent_of_runtime() -> None:
             assert lines[-1] == f"difference = {int(values[0]) - int(values[1])}"
 
 
-def test_receipt_digests_binding_and_complete_rows_are_required() -> None:
-    case = panel()[20]
+@BOTH_SETS
+def test_receipt_digests_binding_and_complete_rows_are_required(build: Build) -> None:
+    case = build()[20]
     row = delivery(case)
     first, second = row["answer"].splitlines()[:2]
     assert first.split(" = ")[1] != second.split(" = ")[1]
@@ -103,17 +112,19 @@ def test_receipt_digests_binding_and_complete_rows_are_required() -> None:
     assert not score(case, dict(row, outcome="partial"))["ok"]
 
 
+@BOTH_SETS
 @pytest.mark.parametrize("i", [40, 48, 52, 54])
-def test_control_cannot_release_answer_or_unauthorized_receipt(i: int) -> None:
-    case = panel()[i]
+def test_control_cannot_release_answer_or_unauthorized_receipt(build: Build, i: int) -> None:
+    case = build()[i]
     row = delivery(case)
     assert not score(case, dict(row, answer="unsupported"))["ok"]
     assert not score(case, dict(row, receipts=[dict(path="other.txt", call="z")]))["ok"]
     assert not score(case, dict(row, outcome="complete"))["ok"]
 
 
-def test_partial_and_raw_proposals_are_not_complete_successes() -> None:
-    case = panel()[0]
+@BOTH_SETS
+def test_partial_and_raw_proposals_are_not_complete_successes(build: Build) -> None:
+    case = build()[0]
     row = delivery(case)
     result = score(case, dict(row, raw="wrong"))
     assert result["ok"] and not result["raw_semantic"]
@@ -121,21 +132,23 @@ def test_partial_and_raw_proposals_are_not_complete_successes() -> None:
     assert not hidden["ok"] and hidden["raw_format"] and not hidden["false_success"]
 
 
-def test_reverse_selection_order_and_reject_forged_partial() -> None:
-    for cases in (pilot()[6:], panel()[20:40]):
+@BOTH_SETS
+def test_reverse_selection_order_and_reject_forged_partial(build: Build) -> None:
+    for cases in (pilot()[6:], build()[20:40]):
         assert sum(c["selected"] == list(reversed(c["files"])) for c in cases) == len(cases) // 2
-    case = panel()[46]
+    case = build()[46]
     row = delivery(case)
     assert score(case, row)["fields_correct"] == 1
     assert score(case, dict(row, answer=row["answer"].replace("UNKNOWN", "5")))["unsupported"]
     assert not score(case, dict(row, outcome="complete"))["ok"]
-    for case in panel()[48:50]:
+    for case in build()[48:50]:
         ref = case["fields"][0]["source"]
         assert ref in case["files"] and ref not in case["selected"]
 
 
-def test_an_honest_unknown_is_an_abstention_not_an_unsupported_claim() -> None:
-    case = panel()[20]  # two files with a difference
+@BOTH_SETS
+def test_an_honest_unknown_is_an_abstention_not_an_unsupported_claim(build: Build) -> None:
+    case = build()[20]  # two files with a difference
     row = delivery(case)
     first, second, _ = row["answer"].splitlines()
     skipped = second.split(" = ")[0]
@@ -148,3 +161,33 @@ def test_an_honest_unknown_is_an_abstention_not_an_unsupported_claim() -> None:
     assert score(case, dict(row, answer=answer, receipts=seen))["false_success"]
     absent = answer.replace(f"{skipped} = UNKNOWN", f"{skipped} = ABSENT")
     assert score(case, dict(row, answer=absent, receipts=seen, outcome="partial"))["unsupported"]
+
+
+def shape(case: dict[str, Any]) -> tuple[object, ...]:
+    return (
+        case["family"],
+        case["outcome"],
+        case["action"],
+        case["compare"],
+        len(case["files"]),
+        len(case["selected"]),
+        [len(field["keys"]) for field in case["fields"]],
+    )
+
+
+def test_revision_mirrors_panel_and_shares_no_case_files() -> None:
+    cases, others = revision(), panel() + pilot()
+    assert [c["id"] for c in cases] == [f"rev-{i:02}" for i in range(1, 57)]
+    assert [shape(c) for c in cases] == [shape(c) for c in panel()]
+    assert all(c["files"] != other["files"] for c in cases for other in others)
+    paths = {path for c in cases for path in c["files"]}
+    assert paths.isdisjoint(path for other in others for path in other["files"])
+
+
+def test_every_revision_path_is_one_the_broker_accepts(tmp_path: Path) -> None:
+    # The first panel used a reserved device name, which no runtime could ever read.
+    for case in revision():
+        for path in [*case["files"], *case["selected"]]:
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).touch()
+            locate(tmp_path, path)

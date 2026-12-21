@@ -88,7 +88,7 @@ def scripted_serve(
             for path in dict.fromkeys(engine.read_fence.query.paths()):
                 read_like_the_broker(engine, path)
                 READS.append(path)
-            if "#/peek" in content:
+            if 'key "peek"' in content:
                 # A read that goes around the fence must still be seen by the harness.
                 projects.read(
                     engine.settings,
@@ -98,7 +98,7 @@ def scripted_serve(
                     threading.Event(),
                 )
             wire.dispatched.set()
-            if content.count("#/drain"):
+            if 'key "drain"' in content:
                 await asyncio.sleep(30)
             yield "scripted"
 

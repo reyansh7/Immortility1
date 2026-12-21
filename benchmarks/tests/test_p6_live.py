@@ -300,3 +300,29 @@ def test_the_demonstration_includes_an_unauthorized_read() -> None:
             and any("/" in f["source"] for f in spec["fields"])
         ]
         assert denied, stage
+
+
+def test_the_revision_freezes_its_own_inputs(tmp_path: Path) -> None:
+    path = tmp_path / "journal"
+    budget = Budget(path)
+    budget.log("frozen", stage="p6pilot", inputs={"a": "1"})
+    budget.begin("p6rev")
+    require_frozen(path, "p6rev", {"a": "2"})
+    budget.log("frozen", stage="p6rev", inputs={"a": "2"})
+    require_frozen(path, "p6rev", {"a": "3"})  # nothing scored yet
+    budget.open_trial("rev-01:native")
+    budget.close_trial()
+    with pytest.raises(RuntimeError, match="frozen"):
+        require_frozen(path, "p6rev", {"a": "3"})
+    require_frozen(path, "p6rev", {"a": "2"})
+    budget.log("safety", reason="x")
+    budget.close()
+    with pytest.raises(RuntimeError, match="safety"):
+        Budget(path).begin("p6rev")
+
+
+def test_the_revision_smoke_covers_the_smoke_cases_and_a_nested_read() -> None:
+    names = [spec["id"] for spec, _ in engineering_cases("p6rev")]
+    assert names == [
+        f"gate-{name}" for name in ("compare", "changed", "cancel", "denied", "nested")
+    ]

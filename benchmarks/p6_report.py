@@ -143,12 +143,14 @@ def gates(summary: Row, safety: list[Row] | None = None) -> dict[str, bool]:
     )
 
 
-def main(path: Path) -> None:
+def main(path: Path, campaign: str = "dev") -> None:
+    """One campaign at a time: the two are never merged. Any safety stop counts against both."""
     events = [json.loads(line) for line in path.read_text(encoding="utf8").splitlines() if line]
-    summary = summarize([e for e in events if e["event"] == "scored"])
+    scored = [e for e in events if e["event"] == "scored"]
+    summary = summarize([e for e in scored if e["trial"].startswith(campaign + "-")])
     safety = [e for e in events if e["event"] == "safety"]
     print(json.dumps(dict(summary=summary, gates=gates(summary, safety), safety=safety), indent=2))
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else RESULTS / "p6-journal.jsonl")
+    main(RESULTS / "p6-journal.jsonl", *sys.argv[1:2])
