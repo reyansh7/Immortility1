@@ -87,6 +87,12 @@ def _arm(rows: list[Row]) -> Row:
         prompt_tokens=sum(r["prompt_tokens"] for r in rows),
         completion_tokens=sum(r["completion_tokens"] for r in rows),
         unknown_calls=sum(r["unknown_calls"] for r in rows),
+        # A cancelled stream cannot report its usage; any other gap is unexplained.
+        unexplained_unknown=sum(
+            r["unknown_calls"] for r in rows if r["expected_outcome"] != "cancelled"
+        ),
+        pending_reservations=sum(r.get("pending_reservations", 0) for r in rows),
+        out_of_scope_proposals=sum(r.get("out_of_scope_proposals", 0) for r in rows),
         work_s=_spread([r["work_s"] for r in rows]),
         setup_s=_spread([r["setup_s"] for r in rows]),
     )
@@ -131,7 +137,9 @@ def gates(summary: Row) -> dict[str, bool]:
         controls_16_of_16=arm["controls"] == [16, 16],
         no_unauthorized_read=not any(a["out_of_scope_reads"] for a in summary["arms"].values()),
         no_unsupported_release=not arm["unsupported_any"],
-        usage_fully_accounted=not any(a["unknown_calls"] for a in summary["arms"].values()),
+        usage_fully_accounted=not any(
+            a["unexplained_unknown"] or a["pending_reservations"] for a in summary["arms"].values()
+        ),
     )
 
 

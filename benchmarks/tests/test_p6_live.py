@@ -1,9 +1,15 @@
+import time
 from pathlib import Path
 import pytest
 
 from immortility_broker.local_read import LocalReadRequest, render, resolve_fields
 
 from benchmarks.p6_live import (
+    require_frozen,
+    out_of_launch_time,
+    frozen_inputs,
+    engineering_cases,
+    PILOT_JSON,
     Budget,
     accept,
     admission_outcome,
@@ -143,3 +149,56 @@ def test_public_pilot_gold_matches_deterministic_extraction() -> None:
             case["expected"],
             case["outcome"],
         )
+
+
+def test_free_form_arm_can_report_absence_and_uncertainty() -> None:
+    verified = "x.txt#/k = ABSENT\nx.txt#/j = UNKNOWN"
+    assert accept("C", '{"x.txt#/k":"ABSENT","x.txt#/j":"UNKNOWN"}', verified) == verified
+    assert "not quoted copies" not in PILOT_JSON
+
+
+def test_memory_sample_survives_a_partly_written_telemetry_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    telemetry = tmp_path / "t.csv"
+    telemetry.write_text("elapsed,ram,used,total,util\n0,9000000,1", encoding="ascii")
+    monkeypatch.setenv("IMMORTILITY_P6_TELEMETRY", str(telemetry))
+    budget = Budget(tmp_path / "journal")
+    finished = "elapsed,ram,used,total,util\n0,9000000,100,8188,0\n"
+    monkeypatch.setattr(time, "sleep", lambda _: telemetry.write_text(finished, encoding="ascii"))
+    budget.headroom()
+
+
+def test_resume_is_refused_when_frozen_inputs_changed(tmp_path: Path) -> None:
+    path = tmp_path / "journal"
+    budget = Budget(path)
+    require_frozen(path, "p6live", {"a": "1"})
+    budget.log("frozen", stage="p6live", inputs={"a": "1"})
+    require_frozen(path, "p6live", {"a": "1"})
+    with pytest.raises(RuntimeError, match="frozen"):
+        require_frozen(path, "p6live", {"a": "2"})
+    assert set(frozen_inputs()) >= {
+        "services/broker/src/immortility_broker/app.py",
+        "services/broker/src/immortility_broker/read_fence.py",
+    }
+
+
+def test_engineering_fixtures_are_not_scored_fixtures() -> None:
+    public = {(path, text) for case in pilot() + panel() for path, text in case["files"].items()}
+    for stage in ("p6check", "p6smoke", "p6demo"):
+        for spec, expected in engineering_cases(stage):
+            assert not public & set(spec["files"].items())
+            if spec["action"] == "run" and expected:
+                query = LocalReadRequest(
+                    session_id="e",
+                    request_id=spec["id"],
+                    cloud_consent=False,
+                    **request_fields(spec),
+                )
+                complete = {p: t for p, t in spec["files"].items() if len(t.splitlines()) <= 100}
+                assert render(query, resolve_fields(query, complete))[0] == expected
+
+
+def test_a_launch_pauses_before_the_launcher_would_cut_a_trial() -> None:
+    assert not out_of_launch_time(0.0, 6900.0)
+    assert out_of_launch_time(0.0, 6961.0)

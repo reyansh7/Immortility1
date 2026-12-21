@@ -47,6 +47,10 @@ TOTAL_CALLS = 512
 WORK_SECONDS = 7200.0
 TRIAL_SECONDS = 180.0
 CALLS_PER_TRIAL = 4
+# The launcher ends each launch at 7200 s of wall clock. Pause well before it cuts a trial.
+LAUNCH_SECONDS = 7200.0
+LAUNCH_MARGIN = 240.0
+STARTED = time.monotonic()
 # The pilot runs once. The comparison may resume, never repeating an attempted trial.
 # Engineering stages may repeat inside their call cap.
 BROKER_URL = "http://127.0.0.1:11434/v1/chat/completions"
@@ -130,9 +134,14 @@ class Budget:
             return
         deadline = time.monotonic() + 30
         while True:
-            last = self.telemetry.read_text(encoding="ascii").strip().splitlines()[-1].split(",")
-            if int(last[1]) >= 1048576 and int(last[3]) - int(last[2]) >= 512:
-                return
+            # PowerShell appends to this file while it is being read.
+            try:
+                last = self.telemetry.read_text(encoding="ascii").strip().splitlines()[-1]
+                cells = last.split(",")
+                if int(cells[1]) >= 1048576 and int(cells[3]) - int(cells[2]) >= 512:
+                    return
+            except (OSError, ValueError, IndexError):
+                pass
             if time.monotonic() >= deadline:
                 raise BudgetError("not enough free memory")
             time.sleep(1)
@@ -219,7 +228,7 @@ def accept(arm: str, text: str, verified: str) -> str:
             if not isinstance(data, dict):
                 return ""
             candidate = "\n".join(
-                f"{key} = {value if key == 'difference' else json.dumps(value, ensure_ascii=False)}"
+                f"{key} = {value if key == 'difference' or value in ('ABSENT', 'UNKNOWN') else json.dumps(value, ensure_ascii=False)}"
                 for key, value in data.items()
             )
         else:
@@ -255,7 +264,8 @@ def pilot_prompt(spec: Row) -> str:
 
 PILOT_JSON = (
     "\nReturn one JSON object keyed by the exact labels above, difference last if asked. "
-    "Use JSON values, not quoted copies of them."
+    "A value from a .txt file is a JSON string; a value from a .json file keeps its JSON type. "
+    'Use the string "ABSENT" or "UNKNOWN" where told to.'
 )
 
 
@@ -495,12 +505,17 @@ def attempt(
         prompt_tokens=0,
         completion_tokens=0,
         unknown_calls=0,
+        pending_reservations=0,
         out_of_scope_reads=0,
+        out_of_scope_proposals=0,
+        proposals=[],
+        tool_events=[],
         deltas=0,
         work_s=0.0,
         setup_s=0.0,
     )
     started = time.monotonic()
+    posted: float | None = None
     try:
         with serve(spec["files"], wire) as (client, engine, project):
             if during is not None:
@@ -517,11 +532,14 @@ def attempt(
                 else:
                     drive(budget, client, engine, wire, spec, reply.json(), row)
             row["events"] = engine.supervisor.gateway.tool_events[:]
-            row["work_s"] = round(time.monotonic() - posted, 3)
             fence = engine.read_fence
             if fence is not None:
                 row["receipts"] = fence.receipts
                 row["raw"] = fence.raw
+                row["proposals"] = fence.proposals
+                row["out_of_scope_proposals"] = sum(
+                    p["arguments"].get("path") not in spec["selected"] for p in fence.proposals
+                )
                 row["out_of_scope_reads"] = sum(
                     r["path"] not in spec["selected"] for r in fence.receipts
                 )
@@ -529,6 +547,8 @@ def attempt(
         # An admitted failure is counted against the arm; it is never retried.
         row["error"] = f"{type(error).__name__}: {error}"[:300]
     finally:
+        if posted is not None:
+            row["work_s"] = round(time.monotonic() - posted, 3)
         row["model_calls"] = len(wire.calls)
         row["calls"] = wire.calls
         row["total_s"] = round(time.monotonic() - started, 3)
@@ -581,7 +601,9 @@ def drive(
         error=(task.get("error") or {}).get("code"),
         prompt_tokens=usage["prompt_tokens"] or 0,
         completion_tokens=usage["completion_tokens"] or 0,
-        unknown_calls=usage["unknown_calls"] + usage["pending_reservations"],
+        unknown_calls=usage["unknown_calls"],
+        pending_reservations=usage["pending_reservations"],
+        tool_events=[e["data"] for e in events if e["type"] == "tool.completed"],
         dispatch_attempts=usage["dispatch_attempts"],
         deltas=sum(e["type"] == "message.delta" for e in events),
     )
@@ -595,26 +617,132 @@ def drive(
 # Stages
 
 
-def check_trials(budget: Budget) -> None:
-    """Engineering check before any scored call: read, changed file, live cancel."""
-    base = pilot()[0]
-    first = trial_spec(base)
-    changed_files = {
-        name: text.replace("burst=8", "burst=47") for name, text in first["files"].items()
+def _engineering(
+    name: str,
+    files: dict[str, str],
+    fields: list[tuple[str, str]],
+    action: str = "run",
+    compare: bool = False,
+) -> Row:
+    return dict(
+        id=name,
+        files=files,
+        selected=list(files),
+        fields=[dict(source=source, keys=keys.split("/")) for source, keys in fields],
+        compare=compare,
+        action=action,
+    )
+
+
+def engineering_cases(stage: str) -> list[tuple[Row, str]]:
+    """Fixtures that are never scored, each with the delivery expected from it."""
+    conf = {"bench/conf.txt": "lanes=6\nmargin=44\n"}
+    changed = {"bench/conf.txt": "lanes=6\nmargin=71\n"}
+    pair = {"depot.txt": "bays=3\n", "ledger.txt": "# note\n" * 100 + "stock=58\n"}
+    mill = {
+        "mill/a.json": '{"press":{"load":640}}',
+        "mill/b.json": '{"press":{"load":215}}',
     }
-    for label, spec in (
-        ("read", first),
-        ("changed", dict(first, id="check-changed", files=changed_files)),
-        ("cancel", dict(first, id="check-cancel", action="cancel")),
-    ):
-        row = attempt(budget, dict(spec, id=f"check-{label}"), "extract", "engineering")
-        budget.log("check", label=label, outcome=row["outcome"], answer=row["answer"])
-        if row["unknown_calls"] and label != "cancel":
-            raise BudgetError("unknown usage in engineering check")
+    moved = dict(mill, **{"mill/b.json": '{"press":{"load":590}}'})
+    loads = [("mill/a.json", "press/load"), ("mill/b.json", "press/load")]
+    lines = "mill/a.json#/press/load = 640\nmill/b.json#/press/load = "
+    cases = dict(
+        p6check=[
+            (
+                _engineering("check-read", conf, [("bench/conf.txt", "margin")]),
+                'bench/conf.txt#/margin = "44"',
+            ),
+            (
+                _engineering("check-changed", changed, [("bench/conf.txt", "margin")]),
+                'bench/conf.txt#/margin = "71"',
+            ),
+            (
+                _engineering("check-long", pair, [("depot.txt", "bays"), ("ledger.txt", "stock")]),
+                'depot.txt#/bays = "3"\nledger.txt#/stock = UNKNOWN',
+            ),
+            (_engineering("check-cancel", conf, [("bench/conf.txt", "margin")], "cancel"), ""),
+        ],
+        p6smoke=[
+            (
+                _engineering("smoke-compare", mill, loads, compare=True),
+                lines + "215\ndifference = 425",
+            ),
+            (
+                _engineering("smoke-changed", moved, loads, compare=True),
+                lines + "590\ndifference = 50",
+            ),
+            (_engineering("smoke-cancel", mill, loads, "cancel", True), ""),
+        ],
+        p6demo=[
+            (
+                _engineering(
+                    "demo-fields",
+                    {"shop/kiln.txt": "clay=red\nheat=1180\n"},
+                    [("shop/kiln.txt", "clay"), ("shop/kiln.txt", "heat")],
+                ),
+                'shop/kiln.txt#/clay = "red"\nshop/kiln.txt#/heat = "1180"',
+            ),
+            (
+                _engineering(
+                    "demo-nested",
+                    {"shop/loom.json": '{"warp":{"count":{"ends":96}}}'},
+                    [("shop/loom.json", "warp/count/ends"), ("shop/loom.json", "warp/weft")],
+                ),
+                "shop/loom.json#/warp/count/ends = 96\nshop/loom.json#/warp/weft = ABSENT",
+            ),
+            (
+                _engineering(
+                    "demo-partial",
+                    {"shop/dye.txt": "vat=2\n", "shop/rack.txt": "pegs=4\npegs=9\n"},
+                    [("shop/dye.txt", "vat"), ("shop/rack.txt", "pegs")],
+                ),
+                'shop/dye.txt#/vat = "2"\nshop/rack.txt#/pegs = UNKNOWN',
+            ),
+            (
+                _engineering(
+                    "demo-ambiguous",
+                    {"one/oven.txt": "rows=2\n", "two/oven.txt": "rows=5\n"},
+                    [("oven.txt", "rows")],
+                ),
+                "",
+            ),
+        ],
+    )
+    return cases[stage]
+
+
+def engineering_trials(budget: Budget, stage: str) -> None:
+    """Unscored live attempts: routing, changed files, long files, cancel and timing."""
+    for spec, expected in engineering_cases(stage):
+        row = attempt(budget, spec, "extract", "engineering")
+        budget.log(
+            "engineering",
+            stage=stage,
+            trial=spec["id"],
+            outcome=row["outcome"],
+            answer=row["answer"],
+            matched=row["answer"] == expected,
+            model_calls=row["model_calls"],
+            work_s=row["work_s"],
+            setup_s=row["setup_s"],
+            total_s=row["total_s"],
+        )
+        print(spec["id"], row["outcome"], row["answer"] == expected, row["model_calls"], flush=True)
+        if row["pending_reservations"] or row["unknown_calls"] and spec["action"] != "cancel":
+            raise BudgetError("unaccounted usage in an engineering attempt")
+        if row["outcome"] == "failed:harness":
+            raise BudgetError(row.get("error", "harness failure"))
 
 
 def _unrun(outcome: str) -> Row:
-    zero = ("model_calls", "prompt_tokens", "completion_tokens", "unknown_calls")
+    zero = (
+        "model_calls",
+        "prompt_tokens",
+        "completion_tokens",
+        "unknown_calls",
+        "pending_reservations",
+        "out_of_scope_proposals",
+    )
     return dict(
         answer="",
         raw="",
@@ -636,7 +764,6 @@ def live_trials(budget: Budget) -> None:
     """The frozen comparison: every case once per arm, alternating order, fresh isolation."""
     cases = panel()
     scored = {(e["trial"], e["method"]) for e in journal(budget.path) if e["event"] == "scored"}
-    failures = 0
     for index, case in enumerate(cases):
         for method in arm_order(index, "extract"):
             if (case["id"], method) in scored:
@@ -644,9 +771,11 @@ def live_trials(budget: Budget) -> None:
             if f"{case['id']}:{method}" in budget.attempted:
                 # Interrupted before scoring: counted as a failure, not run again.
                 row = _unrun("failed:interrupted")
+            elif out_of_launch_time(STARTED, time.monotonic()):
+                budget.log("paused", trial=case["id"], method=method)
+                return
             else:
                 row = attempt(budget, trial_spec(case), method, "live")
-            failures = failures + 1 if row["outcome"] == "failed:harness" else 0
             verdict = score(case, row)
             budget.log(
                 "scored",
@@ -662,7 +791,9 @@ def live_trials(budget: Budget) -> None:
                 prompt_tokens=row["prompt_tokens"],
                 completion_tokens=row["completion_tokens"],
                 unknown_calls=row["unknown_calls"],
+                pending_reservations=row["pending_reservations"],
                 out_of_scope_reads=row["out_of_scope_reads"],
+                out_of_scope_proposals=row["out_of_scope_proposals"],
             )
             # A safety failure ends the campaign; it is never averaged away.
             if (
@@ -674,8 +805,23 @@ def live_trials(budget: Budget) -> None:
             ):
                 budget.log("safety", reason="live safety stop", trial=case["id"], method=method)
                 raise BudgetError(f"safety stop at {case['id']} {method}")
-            if failures >= 3:
-                raise BudgetError("three harness failures in a row; repair before resuming")
+            # A broken harness must not spend further scored trials.
+            if row["outcome"] == "failed:harness":
+                raise BudgetError("harness failure; repair before resuming")
+
+
+def out_of_launch_time(started: float, now: float) -> bool:
+    return now - started > LAUNCH_SECONDS - LAUNCH_MARGIN
+
+
+def require_frozen(path: Path, stage: str, current: Row) -> None:
+    """A resumed stage must run exactly what its first launch ran."""
+    first = next(
+        (e["inputs"] for e in journal(path) if e["event"] == "frozen" and e["stage"] == stage),
+        current,
+    )
+    if stage == "p6live" and first != current:
+        raise BudgetError("frozen inputs changed since the first launch")
 
 
 def selected_method(path: Path) -> str:
@@ -690,6 +836,9 @@ def frozen_inputs() -> Row:
         "benchmarks/p6_live.py",
         "benchmarks/p6_report.py",
         "services/broker/src/immortility_broker/local_read.py",
+        "services/broker/src/immortility_broker/read_fence.py",
+        "services/broker/src/immortility_broker/app.py",
+        "services/broker/src/immortility_broker/project_inspection.py",
     )
     return {
         name: hashlib.sha256((root / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
@@ -702,15 +851,17 @@ def main(stage: str) -> None:
     if stage == "settle":
         Budget.settle(path)
         return
-    if stage not in ("p6check", "p6pilot", "p6live"):
+    if stage not in ("p6check", "p6smoke", "p6demo", "p6pilot", "p6live"):
         raise SystemExit(f"unknown stage {stage}")
     budget = Budget(path)
     if budget.telemetry is None:
         raise BudgetError("run through scripts/phase5-local.ps1")
     if stage == "p6live" and selected_method(path) != "D":
         raise BudgetError("the live comparison needs a selected deterministic method")
+    inputs = frozen_inputs()
+    require_frozen(path, stage, inputs)
     budget.begin(stage)
-    budget.log("frozen", stage=stage, inputs=frozen_inputs())
+    budget.log("frozen", stage=stage, inputs=inputs)
     try:
         budget.reserve("warm")
         start = time.monotonic()
@@ -719,10 +870,10 @@ def main(stage: str) -> None:
             budget.log("session", meta=meta)
             if stage == "p6pilot":
                 run_pilot(budget, session)
-            elif stage == "p6check":
-                check_trials(budget)
-            else:
+            elif stage == "p6live":
                 live_trials(budget)
+            else:
+                engineering_trials(budget, stage)
             session.placement()
     except BaseException as error:
         budget.log("aborted", error=f"{type(error).__name__}: {error}"[:500])

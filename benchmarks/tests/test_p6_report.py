@@ -81,3 +81,16 @@ def test_gates_require_every_trial_and_every_threshold() -> None:
     bad = panel_rows(40, 20)
     bad[0]["score"]["unsupported"] = True
     assert not gates(summarize(bad))["no_unsupported_release"]
+
+
+def test_a_cancelled_stream_may_leave_usage_unknown_but_nothing_unsettled() -> None:
+    rows = panel_rows(40, 20)
+    for r in rows:
+        r["pending_reservations"] = 0
+    cancelled = dict(rows[-1], expected_outcome="cancelled", unknown_calls=1)
+    assert gates(summarize(rows[:-1] + [cancelled]))["usage_fully_accounted"]
+    assert not gates(summarize(rows[:-1] + [dict(cancelled, pending_reservations=1)]))[
+        "usage_fully_accounted"
+    ]
+    other = dict(rows[-1], unknown_calls=1)
+    assert not gates(summarize(rows[:-1] + [other]))["usage_fully_accounted"]
