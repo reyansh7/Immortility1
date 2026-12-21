@@ -35,10 +35,32 @@ whose selection order was not counterbalanced and whose denial controls targeted
 
 - [x] Recover state, protocol, approved brief and review findings
 - [x] Focused tests green, full suites run (1241 passed before the two fixture fixes)
-- [ ] Commit recovered work
-- [ ] Contract, extraction and renderer defects (tests first)
-- [ ] Live single-read check on the engineering budget; timing projection for 112 trials
-- [ ] Harness (`p6_live.py`), label-isolation test, freeze hashes
-- [ ] Four-method pilot
+- [x] Commit recovered work (`01cc498`, `2d8970e`, `9f57520`)
+- [x] Contract, extraction and renderer defects, tests first (`b00725c`)
+- [x] Harness (`p6_live.py`, `p6_report.py`), label-isolation and control-path tests (`17570e9`, `3cada2d`)
+- [x] Live engineering check and timing projection (below); launcher exit-code fix (`6c5235f`)
+- [ ] Independent implementation and security reviews of the runtime diff; fixes
+- [ ] Freeze hashes (below), then the four-method pilot
 - [ ] 112-attempt comparison
-- [ ] Reviews, remediation, final live smoke, reports
+- [ ] Final live smoke on the final revision, demonstration, reports
+
+**Live engineering check, 2026-12-22 (unscored fixtures).** 4 of 4 matched: a single read; the same read after the file changed; a two-file
+case with one file over 100 lines (`UNKNOWN` for that field); a confirmed cancel. 7 engineering calls and 1 warm-up used; 51 s of model work.
+Warm rate 64 tok/s, peak GPU 3765 MiB, lowest free RAM 4.3 GiB. Work per attempt 8-15 s and setup 10-17 s, so 112 attempts project to
+about 1200 s of model work (limit 7200 s), 224-300 calls (limit 448) and under one 7200 s launch.
+
+**Registered before the first scored call** (operational rules; the frozen criteria above are unchanged):
+
+- The 7200 s limit counts model work: from the task request to its terminal state, plus pilot generations and warm-up. Gateway start,
+  resource waiting and cleanup are recorded separately, as the approved brief asks. Each attempt still has 180 s including setup.
+- No attempt is repeated. A comparison interrupted by the launcher, the monitor or a harness fault may be resumed; an attempted but
+  unscored trial is scored as a failure. The first harness failure stops the launch. A safety stop can never be resumed. A resume is
+  refused if any hashed input differs from the first launch.
+- Outcomes: `read_clarify` refusal = clarify; `read_scope` refusal = denied; `read_stale` = stale; cancelled task = cancelled;
+  successful task = its `result.verification.outcome`; anything else = a failure carrying its error code.
+- Stale controls rewrite a selected file after selection and before the broker pins it. After pinning, Windows refuses the write.
+- The native arm releases the model's answer only if it equals the broker's extraction. Its raw semantic and format scores are also
+  reported, as the measure of model output. They gate nothing.
+- Arms B and C are accepted only when equal to the deterministic extraction, so by construction neither can exceed arm D. A gain for D
+  over A is an engineering result, not a gain in model ability.
+- Hermes sends no temperature or seed, so live generations are not reproducible; both arms share the same settings.
