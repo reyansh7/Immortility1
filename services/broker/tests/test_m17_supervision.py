@@ -463,3 +463,26 @@ def test_an_isolated_read_keeps_temporary_files_with_its_state(supervisor, tmp_p
     for name in ("TEMP", "TMP"):
         assert Path(environment[name]).is_dir()
         assert Path(environment[name]).parent == supervisor.run_home
+
+
+async def test_a_second_cancel_during_teardown_does_not_orphan_the_child(supervisor, monkeypatch):
+    supervisor.isolated_read = True
+    fake_hermes_in_run_home(supervisor, monkeypatch)
+    await supervisor.start()
+    pid = supervisor.process.pid
+    graceful = supervisor._graceful_stop
+    reached = asyncio.Event()
+
+    async def stall(process):
+        reached.set()
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(supervisor, "_graceful_stop", stall)
+    stopping = asyncio.create_task(supervisor.stop())
+    await reached.wait()
+    stopping.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await stopping
+    monkeypatch.setattr(supervisor, "_graceful_stop", graceful)
+    await supervisor.stop()
+    assert not alive(pid) and supervisor.process is None and not run_states(supervisor)

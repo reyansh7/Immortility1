@@ -276,3 +276,31 @@ async def test_a_malformed_tool_call_ends_the_read_task(local_app, monkeypatch):
     assert refused == [422]
     assert done["status"] != "succeeded", done
     assert not (done.get("result") or {}).get("text")
+
+
+async def test_a_tool_call_that_crashes_the_broker_ends_the_read(local_app, monkeypatch):
+    client, engine, store, request = local_app
+    crashed = []
+
+    def boom(*args):
+        raise RuntimeError("boom")
+
+    async def scripted(self, content, history):
+        local_route(engine)
+        observe_like_the_broker(engine, "app.txt", "call-1")
+        with monkeypatch.context() as broken:
+            broken.setattr(store, "get", boom)
+            with pytest.raises(RuntimeError):
+                await client.post(
+                    "/inference/v1/capabilities/call",
+                    headers={"Authorization": "Bearer " + engine.warm_inference_key},
+                    json={"capability": "project.read.v1", "arguments": {"path": "app.txt"}},
+                )
+        crashed.append(True)
+        yield "done"
+
+    monkeypatch.setattr(GatewayRuntime, "run", scripted)
+    done = await run(client, engine, store, request)
+    assert crashed
+    assert done["status"] != "succeeded", done
+    assert not (done.get("result") or {}).get("text")

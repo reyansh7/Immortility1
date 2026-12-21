@@ -951,8 +951,6 @@ class GatewaySupervisor:
             if gateway is not None:
                 await gateway.shutdown()
             process, owner = self.process, self.owner
-            self.process = None
-            self.owner = None
             graceful = False
             if process is not None:
                 from .process_owner import descendants, reap
@@ -960,6 +958,9 @@ class GatewaySupervisor:
                 graceful = await self._graceful_stop(process)
                 remaining = descendants(process.pid) if process.returncode is None else []
                 await reap(process, owner)
+                # Detached only now: a stop cancelled before this point can be repeated.
+                self.process = None
+                self.owner = None
                 self._clear_owner_record()
                 self.last_stop = {
                     "graceful": graceful,

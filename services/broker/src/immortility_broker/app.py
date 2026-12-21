@@ -2621,6 +2621,15 @@ def create_app(
                 return JSONResponse(
                     {"error": {"code": "unauthorized", "message": "Authentication required."}}, 401
                 )
+
+        def fail_read() -> None:
+            # An authorized tool call that is not answered successfully ends a verified read.
+            if (
+                engine.read_fence is not None
+                and request.url.path == "/inference/v1/capabilities/call"
+            ):
+                engine.read_fence.failed = True
+
         try:
             size = int(request.headers.get("content-length", "0"))
         except ValueError:
@@ -2631,14 +2640,13 @@ def create_app(
             return JSONResponse(
                 {"error": {"code": "too_large", "message": "Request too large."}}, 413
             )
-        response = await call_next(request)
-        if (
-            engine.read_fence is not None
-            and response.status_code >= 400
-            and request.url.path == "/inference/v1/capabilities/call"
-        ):
-            # Every refusal ends a verified read, whichever check made it, malformed included.
-            engine.read_fence.failed = True
+        try:
+            response = await call_next(request)
+        except BaseException:
+            fail_read()
+            raise
+        if response.status_code >= 400:
+            fail_read()
         audit.info(
             json.dumps({"route": route, "phase": "responded", "status": response.status_code})
         )
