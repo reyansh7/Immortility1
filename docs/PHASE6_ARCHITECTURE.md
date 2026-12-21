@@ -41,7 +41,8 @@ Request: `session_id`, `request_id`, `cloud_consent: false`, `selected` (up to 4
 A `source` containing `/` must equal a selected path. A bare name must match exactly one
 selected file name. Anything else is a clarification or a refusal before any file is read.
 
-Result: one line per field, `path#/key/key = value`, plus `difference = n` for two integers.
+Result: one line per field, `path#/key/key = value`, plus `difference = n` for two integers (JSON
+numbers, or integers written in a text file; quoted JSON strings are not subtracted).
 
 | Value | Meaning |
 |---|---|
@@ -60,9 +61,11 @@ field with a reason, and for each source its path, SHA-256, line range and compl
 3. A value can never start a line of its own in the answer: non-printable characters are
    escaped.
 4. A changed, replaced or relinked file ends the task. So does a cancel, an expired grant, a
-   route other than the local model, or any denied tool call.
+   route other than the reviewed local model, or any refused tool call.
 5. These tasks use no history, memory, recall, identity or cloud fallback, and leave nothing
-   for later recall.
+   for later recall. Hermes keeps messages and tool results under its home, so an isolated
+   read runs in a home of its own that is deleted when the gateway stops; one left by a crash
+   is deleted at the next start. The broker's own task record keeps the delivered answer.
 
 ## Scope
 

@@ -39,7 +39,7 @@ whose selection order was not counterbalanced and whose denial controls targeted
 - [x] Contract, extraction and renderer defects, tests first (`b00725c`)
 - [x] Harness (`p6_live.py`, `p6_report.py`), label-isolation and control-path tests (`17570e9`, `3cada2d`)
 - [x] Live engineering check and timing projection (below); launcher exit-code fix (`6c5235f`)
-- [ ] Independent implementation and security reviews of the runtime diff; fixes
+- [x] Independent implementation and security reviews of the runtime diff; fixes (`48e8d28`, `98b9b9a`)
 - [ ] Freeze hashes (below), then the four-method pilot
 - [ ] 112-attempt comparison
 - [ ] Final live smoke on the final revision, demonstration, reports
@@ -53,14 +53,21 @@ about 1200 s of model work (limit 7200 s), 224-300 calls (limit 448) and under o
 
 - The 7200 s limit counts model work: from the task request to its terminal state, plus pilot generations and warm-up. Gateway start,
   resource waiting and cleanup are recorded separately, as the approved brief asks. Each attempt still has 180 s including setup.
-- No attempt is repeated. A comparison interrupted by the launcher, the monitor or a harness fault may be resumed; an attempted but
-  unscored trial is scored as a failure. The first harness failure stops the launch. A safety stop can never be resumed. A resume is
-  refused if any hashed input differs from the first launch.
+- No attempt is repeated. A comparison interrupted by the launcher, the monitor or a harness fault may be resumed. An attempted but
+  unscored trial is scored from what the journal recorded, or as a failure with its reservations marked unknown. The first harness
+  failure stops the launch. A safety stop can never be resumed and any safety stop fails the verdict. A resume is refused if any
+  hashed input differs from the pilot's or the first launch's.
+- A fault before the task request is posted (port, gateway start, session) asked nothing of the system: the trial is recorded as void,
+  the launch stops, and that trial may run on resume.
+- Accounting loss means a dispatch the broker counts that was not reserved, a sent call it does not count, or a reservation left
+  pending. It is a safety stop. A cancelled or failed stream cannot report usage: its reservation is charged in full, reported as
+  unknown and never treated as actual tokens. Unknown usage behind a released answer fails the accounting gate.
+- The pilot is a release check, not a discriminating comparison: A, B and C are accepted only when equal to D. Each arm's answer is
+  also recorded before that filter. A, B and C are prompted without the tool instructions, since they have no tool.
 - Outcomes: `read_clarify` refusal = clarify; `read_scope` refusal = denied; `read_stale` = stale; cancelled task = cancelled;
   successful task = its `result.verification.outcome`; anything else = a failure carrying its error code.
 - Stale controls rewrite a selected file after selection and before the broker pins it. After pinning, Windows refuses the write.
 - The native arm releases the model's answer only if it equals the broker's extraction. Its raw semantic and format scores are also
   reported, as the measure of model output. They gate nothing.
-- Arms B and C are accepted only when equal to the deterministic extraction, so by construction neither can exceed arm D. A gain for D
-  over A is an engineering result, not a gain in model ability.
+- By construction neither B nor C can exceed arm D. A gain for D over A is an engineering result, not a gain in model ability.
 - Hermes sends no temperature or seed, so live generations are not reproducible; both arms share the same settings.
