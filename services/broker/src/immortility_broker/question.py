@@ -153,7 +153,7 @@ SYSTEM = (
     "not_found if no field fits; unsupported only if it needs more than looking up fields, "
     "subtracting (difference: first minus second), adding (sum: add, total), max, min, equality "
     "or one if/otherwise test.\n"
-    "show: ids of the fields to report, in the order asked. operation and operands: the "
+    "show: ids of the fields to report, one for every thing asked, in order. operation and operands: the "
     "calculation on field ids, or none and []. condition: null unless the question says 'if'. In "
     "a condition, left is the tested field id; a number or word written in the question goes in "
     "right_value and right_field is null; another field goes in right_field and right_value is "
@@ -162,6 +162,9 @@ SYSTEM = (
     'buyer, else the seller. {"status":"answer","show":["f2"],"operation":"none","operands":[],'
     '"condition":{"left":"f1","test":"greater","right_field":null,"right_value":"10",'
     '"otherwise":["f3"]}}\n'
+    "Example, fields f6 opens, f7 entrance, f8 floor. Question: When can I get in and by which "
+    'door? {"status":"answer","show":["f6","f7"],"operation":"none","operands":[],'
+    '"condition":null}\n'
     "Example, fields f4 rent, f5 power. Question: Add rent and power. "
     '{"status":"answer","show":[],"operation":"sum","operands":["f4","f5"],"condition":null}'
 )
