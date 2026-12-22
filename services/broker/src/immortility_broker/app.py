@@ -1676,9 +1676,10 @@ class Engine:
                 else:
                     timing["reused"] = True
                 self.store.event(task_id, "audit.notice", timing)
+            events = self.all_events(task_id)
             completed_tools = [
                 str(event["data"].get("name"))
-                for event in self.store.events(task_id)
+                for event in events
                 if event.get("type") == "tool.completed"
                 and (event.get("data") or {}).get("status") == "ok"
                 and isinstance((event.get("data") or {}).get("name"), str)
@@ -1698,8 +1699,14 @@ class Engine:
             denied_tool = any(
                 event.get("type") == "tool.completed"
                 and (event.get("data") or {}).get("code") == "tool_denied"
-                for event in self.store.events(task_id)
+                for event in events
             )
+            # The last outcome of each tool the task was given: a successful retry clears it.
+            outcomes = {
+                event["data"].get("name"): event["data"].get("status")
+                for event in events
+                if event.get("type") == "tool.completed" and event["data"].get("name") in approved
+            }
             if denied_tool:
                 self.store.state(
                     task_id,
@@ -1710,6 +1717,14 @@ class Engine:
                     },
                 )
                 return
+            if fence is None and any(
+                status not in {"ok", "cancelled"} for status in outcomes.values()
+            ):
+                raise BrokerError(
+                    "tool_failed",
+                    "A tool the task relied on failed. The task was not completed.",
+                    503,
+                )
             if not screen and not verified_read:  # local-only inputs stay out of recall
                 self.store.remember(task["session_id"], task_id, memory)
             if (
@@ -1938,10 +1953,23 @@ class Engine:
             }
         self.store.state(task_id, status, **updates)
 
+    def all_events(self, task_id: str) -> list[dict[str, Any]]:
+        """Store.events is one page; outcome gates need every event of the task."""
+        found: list[dict[str, Any]] = []
+        while page := self.store.events(task_id, found[-1]["sequence"] if found else 0):
+            found.extend(page)
+        return found
+
     def tool_failed(self, task_id: str, name: str, error: BaseException, **details: Any) -> None:
         """A tool that raised still reports its outcome; cancellation is not a failure."""
         code = error.code if isinstance(error, BrokerError) else "runtime_error"
-        status = "denied" if code in DENIAL_CODES else "failed"
+        status = (
+            "cancelled"
+            if code == "tool_cancelled"
+            else "denied"
+            if code in DENIAL_CODES
+            else "failed"
+        )
         self.store.event(
             task_id, "tool.completed", {"name": name, "status": status, "code": code, **details}
         )
@@ -3941,8 +3969,10 @@ def create_app(
                 raise BrokerError("tool_denied", "Tool scope was revoked.", 403)
             if fence is not None:
                 fence.observe(*engine.read_binding(task_id), arguments, call_ident, result)
-        except BrokerError as error:
-            if fence is not None:
+        except Exception as error:
+            if fence is None:
+                engine.tool_failed(task_id, proposal.capability, error, tool_call_id=call_ident)
+            elif isinstance(error, BrokerError):
                 fence.failed = True
                 store.event(
                     task_id,
