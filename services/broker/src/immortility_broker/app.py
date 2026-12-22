@@ -1006,7 +1006,8 @@ class Engine:
         finally:
             await self.gateway.revoke(task_id)
             self.inference_allowed = False
-            self.active = None
+            if self.active == task_id:
+                self.active = None
             self.workflow_wake.set()
 
     def local_choice(self, content: str) -> tuple[str, dict[str, Any]] | None:
@@ -1823,7 +1824,8 @@ class Engine:
                     await self.runtime.stop()
             finally:
                 self.runtime = None
-                self.active = None
+                if self.active == task_id:
+                    self.active = None
                 self.authorized_calls.pop(task_id, None)
                 self.run_bindings.pop(task_id, None)
                 self.approved_calls.pop(task_id, None)
@@ -2280,7 +2282,9 @@ class Engine:
             self._partial.pop(task_id, None)
             self.run_ids.pop(task_id, None)
             self.run_bindings.pop(task_id, None)
-            self.active = None
+            # The worker may have released the slot already, and another task may hold it.
+            if self.active == task_id:
+                self.active = None
         elif task["status"] not in TERMINAL:
             self.store.state(task_id, "cancelled")
         self.workflow_wake.set()
@@ -3416,7 +3420,8 @@ def create_app(
                         await engine.runtime.stop()
                 finally:
                     engine.runtime = None
-                    engine.active = None
+                    if engine.active == task_id:
+                        engine.active = None
                     engine.workflow_wake.set()
 
         engine.worker = asyncio.create_task(apply_and_verify())
