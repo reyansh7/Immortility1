@@ -837,8 +837,15 @@ class Engine:
         ):
             self.workflow_runner = asyncio.create_task(self._workflow_loop())
 
+    async def stop_repair_test(self) -> None:
+        if run := self.repair_test:
+            self.repair_test = None
+            run.cancel()
+            await asyncio.wait([run])  # its process tree is gone before the caller goes on
+
     async def shutdown(self) -> None:
         self.closing = True
+        await self.stop_repair_test()
         if self.workflow_runner is not None:
             self.workflow_runner.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -3841,10 +3848,7 @@ def create_app(
         engine.stopping_workflows = True
         audio_failed = False
         try:
-            if run := engine.repair_test:
-                engine.repair_test = None
-                run.cancel()
-                await asyncio.wait([run])  # its process tree is gone before Stop returns
+            await engine.stop_repair_test()
             if engine.active:
                 cancellation_notice(engine.active, request, "/v1/stop", "global_stop_request")
                 await engine.cancel(engine.active)

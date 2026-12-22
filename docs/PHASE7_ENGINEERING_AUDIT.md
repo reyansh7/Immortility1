@@ -46,6 +46,7 @@ One A1 test ("file edited during verification") was written with its repair and 
 | Full suite | 12 Phase 6 tests failed: the gated read path now requires the gateway's run folder, and the tests' stand-in gateway had none | `8a7f0ce` (test only; no assertion changed) |
 | Practice case | A request to write something released a picked value labelled as a best guess | `68ca0b0` |
 | Using the app | The file picker squeezed answers into a strip about 50 px high in quick chat and covered the panel on Home | `974bcee` |
+| Second security review | Stop did not end a proposal test; a failed restore could hide behind "cancelled"; file mode hid a screen read's Cancel; a why question could be shown as verified | `cbbb2a3` and the following commit |
 | Using the app | A cancelled file answer said "partial response retained"; none is stored | `974bcee` |
 
 ## Behaviour changes a user can notice
@@ -61,7 +62,7 @@ One A1 test ("file edited during verification") was written with its repair and 
 
 | ID | Item |
 |---|---|
-| A1 | Stop cannot interrupt the test run at proposal time (15 s limit). A broker crash during verification leaves the patch applied, with a rollback record |
+| A1 | A broker crash during verification leaves the patch applied, with a rollback record the undo route refuses (Stop at proposal time was fixed later, `cbbb2a3`) |
 | A2 | Facts deleted before the fix may be imported once more; earlier chat turns that mention them stay in history |
 | A3 | A bare "fix the", "patch" or "bug" can still start the workspace edit route (which asks before writing) |
 | A4 | An approval refused as expired likely ends as cancelled (read from code, not tested) |

@@ -39,6 +39,9 @@ WebView debugging port; screenshots were read to check what was on screen.
 The demonstration found three screen defects, fixed in `974bcee` and checked again in the rebuilt app (see the audit). No
 gateway run folder and no listener on port 8642 remained after closing the app.
 
+A later rebuild was checked for one more screen rule: with file mode on, the idle "Explain this" box is hidden and its
+countdown and preview states stay visible.
+
 Not shown in the demonstration: a verified (not best-guess) label, a missing value, an ambiguous name and a refused permission.
 Those are covered by `services/broker/tests/test_question.py` and `test_file_run.py` and by `FileAnswers.test.tsx`.
 

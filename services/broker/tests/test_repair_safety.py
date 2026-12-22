@@ -1,5 +1,6 @@
 """A repair runs project code only when turned on, and a failed one leaves no patch behind."""
 
+import asyncio
 import threading
 import time
 
@@ -230,3 +231,15 @@ class T(unittest.TestCase):
         proposing.join(20)
     assert replies[0].status_code == 409, replies[0].text
     assert "task_id" not in replies[0].json()
+
+
+def test_shutdown_ends_a_proposal_test_too(tmp_path):
+    app = create_app(_settings(tmp_path, _repo(tmp_path), repair_tests_enabled=True), TOKEN)
+
+    async def shut_down_while_testing():
+        engine = app.state.engine
+        running = engine.repair_test = asyncio.create_task(asyncio.sleep(60))
+        await engine.shutdown()
+        return running.cancelled(), engine.repair_test
+
+    assert asyncio.run(shut_down_while_testing()) == (True, None)

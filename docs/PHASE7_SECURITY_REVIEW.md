@@ -24,6 +24,22 @@ of the file-question feature after it was built. Neither executed code. Disposit
 Reported sound by the reviewer: exact-path read allowlist, link and hard-link refusal, version pinning; no file values in the
 interpretation prompt; local provider only; later turns, recall and memory exclude these tasks; replay and follow-up checks.
 
+## Review of the changes made after it
+
+A second read-only review covered the product changes made after the first one (task slot release, the repair switch and
+restore, refused tool calls, the prompt and writing-request rule, and the screen fixes). No critical or high finding.
+
+| # | Severity | Finding | Disposition |
+|---|---|---|---|
+| R1 | medium | Stop did not end the repair test run before approval, and an approval could appear after Stop | fixed `cbbb2a3` (Stop); shutdown covered in the following commit |
+| R2 | low | Cancel reported "cancelled" over a restore that had failed | fixed `cbbb2a3` |
+| R3 | low | A file left unreadable by the test skipped the restore report | fixed `cbbb2a3` |
+| R4 | low | After a broker crash mid-verification the patch stays and the undo route refuses a `disconnected` task | open |
+| R5 | low | Opening "Ask about files" hid a screen read in progress and its Cancel button | fixed `cbbb2a3`; checked in the running app |
+| R6 | low | A why question after a lead-in could be shown as a verified lookup | fixed `cbbb2a3` |
+
+Still open around repairs, which are off by default: another approved patch can be written while a proposal test runs.
+
 ## Known limits (not defects the review raised)
 
 - The article "a" can tell apart two sections that differ only by a letter `a`.
