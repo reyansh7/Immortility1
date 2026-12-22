@@ -49,7 +49,7 @@ Those are covered by `services/broker/tests/test_question.py` and `test_file_run
 
 | Check | Result |
 |---|---|
-| Python tests: `pytest -q services benchmarks/tests` | 1550 passed, 1 warning (8 min 20 s), on `974bcee` |
+| Python tests: `pytest -q services benchmarks/tests` | 1557 passed, 1 warning (5 min 53 s), on `6071dfd` |
 | `ruff check` and `ruff format --check` on `services` and `benchmarks` | clean, 266 files |
 | `mypy` (broker sources) | no issues, 68 files |
 | `scripts/validate-blueprint.py`, `scripts/generate-contracts.py --check`, `scripts/check-pinned-hashes.py` | passed, no mismatch |
