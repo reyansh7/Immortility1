@@ -78,6 +78,8 @@ def scripted_serve(
         engine = app.state.engine
         supervisor = engine.supervisor
         supervisor.isolated_read = True
+        # A started isolated gateway has its own run folder; reads require it.
+        supervisor.run_home = Path(engine.settings.data_dir) / "gw-00000000"
         supervisor.runtime_ready = True
         supervisor.state = "ready"
         supervisor.gateway = type("Gateway", (), {"tool_events": []})()
