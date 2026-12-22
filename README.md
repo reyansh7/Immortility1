@@ -64,9 +64,13 @@ gateway; **do not separately start your normal Hermes gateway**.
 Specialists stay off until Settings enables them. A short question still uses one Hermes
 call. A bugfix uses the coding specialist only when that checkbox is on. Workspace
 edits stay off until you choose a folder. Immortility can then read that folder, propose
-one file replacement, and write it only after you approve. Approved Python tests are
-not run: no Windows isolation boundary is verified, so untrusted code execution stays
-disabled. A completed edit can be restored from the saved previous text. Wikipedia
+one file replacement, and write it only after you approve. By default no project code is
+run: no Windows isolation boundary is verified, so untrusted code execution stays
+disabled, and the test-driven repair endpoint (`/v1/repairs`) refuses. Setting
+`REPAIR_TESTS_ENABLED=true` lets that endpoint run the one named `test_*.py` module, with
+your own permissions, when the repair is proposed (before you approve) and again after
+approval. A repair that fails, times out or is cancelled restores the previous bytes. A
+completed edit can be restored from the saved previous text. Wikipedia
 research and the local arithmetic MCP server stay off until their Settings checkboxes
 are enabled. Qwen speech and computer use stay off.
 

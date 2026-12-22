@@ -376,6 +376,7 @@ class Engine:
         self.inference_allowed = False
         self.laptop_stop = threading.Event()
         self.pointer_stop = threading.Event()
+        self.repair_testing = False  # one proposal test at a time
         self.tool_evidence: list[str] = []
         self.direct_simple_chat = False
         self.answer_complete = False
@@ -3282,12 +3283,30 @@ def create_app(
 
     @app.post("/v1/repairs")
     async def propose_repair(body: RepairRequest) -> dict[str, Any]:
-        if engine.active or voice.state not in {"IDLE", "ERROR", "CANCELLED"}:
-            raise BrokerError("busy", "Stop active work before proposing a repair.", 409)
-        root = settings.workspace_root
-        if not settings.workspace_tools_enabled or root is None:
-            raise BrokerError("tool_denied", "Workspace edits are not enabled.", 403)
-        code, output = run_allowlisted_unittest(root, body.test_path)
+        def ready() -> Any:
+            if engine.active or voice.state not in {"IDLE", "ERROR", "CANCELLED"}:
+                raise BrokerError("busy", "Stop active work before proposing a repair.", 409)
+            if not settings.workspace_tools_enabled or settings.workspace_root is None:
+                raise BrokerError("tool_denied", "Workspace edits are not enabled.", 403)
+            if not settings.repair_tests_enabled:
+                raise BrokerError(
+                    "tool_denied",
+                    "Test-driven repair is off because it runs project code without a sandbox. "
+                    "Set REPAIR_TESTS_ENABLED=true to allow it.",
+                    403,
+                )
+            return settings.workspace_root
+
+        root = ready()
+        if engine.repair_testing:
+            raise BrokerError("busy", "A repair test is already running.", 409)
+        engine.repair_testing = True
+        try:
+            code, output = await run_allowlisted_unittest(root, body.test_path)
+        finally:
+            engine.repair_testing = False
+        if ready() != root:  # permissions can change while the test runs
+            raise BrokerError("tool_denied", "The workspace changed during the test.", 403)
         if code == 0:
             raise BrokerError(
                 "invalid_request", "The test already passes, so no patch was proposed.", 409
@@ -3383,6 +3402,7 @@ def create_app(
         grant = engine.approvals.get(task_id)
         if (
             not settings.workspace_tools_enabled
+            or (payload.get("test_path") and not settings.repair_tests_enabled)
             or grant is None
             or time.monotonic() >= grant[1]
             or not hmac.compare_digest(grant[0], action_digest(payload))
@@ -3431,12 +3451,33 @@ def create_app(
             return store.get(task_id)
         return result
 
+    def restore_repair(task_id: str, payload: dict[str, str], root: Any) -> None:
+        """Put back a repair that was not verified, unless the file changed since."""
+        try:
+            apply_proposed(
+                root,
+                payload["relative"],
+                payload["previous"],
+                fingerprint(payload["content"]),
+                expected_exists=True,
+            )
+        except (BrokerError, OSError) as error:
+            store.event(task_id, "tool.completed", {"name": "rollback", "status": "failed"})
+            raise BrokerError(
+                "restore_failed",
+                "The repair was not verified and could not be undone. Check the file.",
+                409,
+            ) from error
+        delete_rollback(settings.data_dir, task_id)
+        store.event(task_id, "tool.completed", {"name": "rollback", "status": "ok"})
+
     async def apply_approved(
         task: dict[str, Any], payload: dict[str, str], root: Any
     ) -> dict[str, Any]:
         task_id = task["task_id"]
         store.state(task_id, "running")
         verified = "Code execution is disabled; tests were not run.\n"
+        applied = False
         try:
             save_rollback(
                 settings.data_dir,
@@ -3456,6 +3497,7 @@ def create_app(
                 payload["expected"],
                 expected_exists=payload["previous_existed"] == "true",
             )
+            applied = True
             if fingerprint(read_source(root, payload["relative"], 32000)) != fingerprint(
                 payload["content"]
             ):
@@ -3464,7 +3506,7 @@ def create_app(
                 )
             store.event(task_id, "tool.completed", {"name": "patch", "status": "ok"})
             if payload.get("test_path"):
-                code, output = run_allowlisted_unittest(root, payload["test_path"])
+                code, output = await run_allowlisted_unittest(root, payload["test_path"])
                 passed = code == 0
                 store.event(
                     task_id,
@@ -3472,19 +3514,16 @@ def create_app(
                     {"name": "unittest", "status": "ok" if passed else "failed"},
                 )
                 if not passed:
-                    apply_proposed(
-                        root,
-                        payload["relative"],
-                        payload["previous"],
-                        fingerprint(payload["content"]),
-                        expected_exists=payload["previous_existed"] == "true",
-                    )
                     raise BrokerError(
                         "verification_failed",
                         "The approved change did not make the allowlisted test pass.",
                     )
                 verified = "Allowlisted unittest passed.\n" + output + "\n"
-        except BrokerError as error:
+        except BaseException as error:  # timeout and cancellation included
+            if applied and payload.get("test_path"):
+                restore_repair(task_id, payload, root)
+            if not isinstance(error, BrokerError):
+                raise
             store.state(task_id, "failed", error={"code": error.code, "message": error.message})
             return store.get(task_id)
         finally:

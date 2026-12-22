@@ -4,11 +4,13 @@ Path checks reject links, drive roots, and protected names. They are not a
 sandbox. Untrusted Python is not executed: Windows Sandbox is an optional VM
 feature, and AppContainer is not a verified boundary for this process.
 Writes happen only after approval, and only when the file bytes still match
-the snapshot taken at proposal time. A repair may run one `test_*.py` file
-through `python -m unittest` before the proposal and again after approval.
+the snapshot taken at proposal time. A repair runs one `test_*.py` file through
+`python -m unittest` before the proposal and again after approval, with the user's
+own permissions, so it is off unless `repair_tests_enabled` is set.
 `run_unittest` stays denied.
 """
 
+import asyncio
 import difflib
 import hashlib
 import json
@@ -24,6 +26,9 @@ from pathlib import Path
 from typing import Any
 
 from .contracts import BrokerError
+from .process_owner import reap, spawn_owned
+
+TEST_TIMEOUT_S = 15
 
 PROTECTED = {
     ".env",
@@ -376,7 +381,7 @@ def remove_created(root: Path, relative: str, expected: str) -> None:
         path.unlink()
 
 
-def run_allowlisted_unittest(root: Path, relative: str) -> tuple[int, str]:
+async def run_allowlisted_unittest(root: Path, relative: str) -> tuple[int, str]:
     """Run one test module inside the approved root. No shell and no extra arguments."""
     checked = real_root(root)
     path = locate(checked, relative)
@@ -398,20 +403,25 @@ def run_allowlisted_unittest(root: Path, relative: str) -> tuple[int, str]:
         if key in os.environ
     }
     env.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(checked))
+    process, owner = await spawn_owned(
+        sys.executable,
+        "-m",
+        "unittest",
+        module,
+        cwd=checked,
+        env=env,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
     try:
-        completed = subprocess.run(
-            [sys.executable, "-m", "unittest", module],
-            cwd=checked,
-            env=env,
-            capture_output=True,
-            timeout=15,
-            shell=False,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as error:
+        raw, _ = await asyncio.wait_for(process.communicate(), TEST_TIMEOUT_S)
+    except TimeoutError as error:
         raise BrokerError("timeout", "The allowlisted test timed out.", 408) from error
-    output = (completed.stdout + completed.stderr).decode("utf-8", errors="replace")[:4000]
-    return completed.returncode, output
+    finally:
+        await reap(process, owner)  # also on cancel: the test and its children are killed
+    return int(process.returncode or 0), raw.decode("utf-8", errors="replace")[:4000]
 
 
 def run_unittest(root: Path) -> tuple[int, str]:

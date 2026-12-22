@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     laptop_tools_enabled: bool = False
     pointer_control_enabled: bool = False
     workspace_tools_enabled: bool = False
+    # /v1/repairs runs one project test_*.py, unsandboxed, before and after approval.
+    repair_tests_enabled: bool = False
     project_read_enabled: bool = False
     workspace_root: Path | None = None
     # Public web research is off until the user enables the allowlisted fetcher.

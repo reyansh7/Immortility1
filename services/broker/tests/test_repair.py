@@ -31,6 +31,7 @@ def settings(tmp_path, root):
         hermes_source=tmp_path / "absent",
         workspace_root=root,
         workspace_tools_enabled=True,
+        repair_tests_enabled=True,  # opted in: these tests run the project test
         openrouter_api_key="",
         groq_api_key="",
         gemini_api_key="",
