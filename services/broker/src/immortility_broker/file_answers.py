@@ -219,6 +219,7 @@ async def ask_local(
                 "json_schema": {"name": "interpretation", "schema": schema()},
             },
         },
+        constrained=True,
     )
     try:
         response = await client.send(request)

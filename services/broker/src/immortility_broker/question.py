@@ -17,8 +17,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .contracts import BrokerError
 from .local_read import lookup, unique
 
-# About 20 tokens a field; the interpretation call has to fit a 4,096 token window.
+# The interpretation call has to fit a 4,096 token window, and an overflow is cut silently.
 MAX_FIELDS = 120
+MAX_LISTING = 6000  # characters, about 2,000 tokens at the densest
 Operation = Literal["none", "difference", "sum", "max", "min", "equal"]
 Test = Literal["greater", "less", "equal", "not_equal"]
 Status = Literal["answer", "ambiguous", "not_found", "unsupported"]
@@ -94,15 +95,18 @@ def inventory(observed: dict[str, str]) -> tuple[list[Observed], dict[str, str]]
     """Field names and value types per file, and the files that could not be interpreted."""
     fields: list[Observed] = []
     skipped: dict[str, str] = {}
+    listed = 0
     for path, text in observed.items():
         try:
             found = _file_fields(path, text)
         except (ValueError, RecursionError):
             skipped[path] = "unsupported_or_conflicting"
             continue
-        if len(fields) + len(found) > MAX_FIELDS:
+        size = sum(len(path) + len("/".join(keys)) + 30 for keys, _ in found)
+        if len(fields) + len(found) > MAX_FIELDS or listed + size > MAX_LISTING:
             skipped[path] = "too_many_fields"
             continue
+        listed += size
         is_json = path.lower().endswith(".json")
         for keys, kind in found:
             value = lookup(text, list(keys), is_json)
@@ -180,6 +184,16 @@ def _words(text: str) -> set[str]:
     split = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
     words = set(re.findall(r"[a-z0-9]+", split.lower()))
     return words | {w[:-1] for w in words if len(w) > 3 and w.endswith("s")}
+
+
+def _names(question: str, key: str) -> bool:
+    """Whether the question says every word of the field's own name, not just a parent's."""
+    asked = _words(question)
+    split = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", key)
+    return all(
+        word in asked or (len(word) > 3 and word.endswith("s") and word[:-1] in asked)
+        for word in re.findall(r"[a-z0-9]+", split.lower())
+    )
 
 
 def _stem_words(f: Observed) -> set[str]:
@@ -291,7 +305,7 @@ def answer(
         state = "found" if out not in ("UNKNOWN", "ABSENT") else "unknown"
         incomplete = incomplete or state != "found"
         if f.id not in used:
-            named = _words(" ".join(f.keys)) & _words(question)
+            named = _names(question, f.keys[-1])
             used[f.id] = dict(
                 source=f.path,
                 key="/".join(f.keys),
@@ -347,6 +361,9 @@ def answer(
         lines.append(f"{operation} = {result}")
     found = [u for u in used.values() if u["state"] == "found"]
     outcome = "unknown" if not found else "partial" if incomplete else "complete"
+    # The value is checked; that the field is the one meant is not, so say so.
+    if outcome == "complete" and any(u["match"] == "inferred" for u in used.values()):
+        outcome = "inferred"
     return _result(
         outcome, "\n".join(lines), fields=list(used.values()), computed=computed, unresolved=unread
     )

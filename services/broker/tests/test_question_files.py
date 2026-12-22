@@ -92,17 +92,20 @@ def test_only_the_local_provider_may_send_a_response_format():
         "response_format": {"type": "json_object"},
         "temperature": 0,
     }
-    local = json.loads(
-        compatible_request(
-            client, Settings(_env_file=None, local_model_key="local"), OFFER, payload
-        ).content
-    )
+    settings = Settings(_env_file=None, local_model_key="local")
+    # Ordinary local chat and the Hermes turns never get these, whatever they send.
+    ordinary = json.loads(compatible_request(client, settings, OFFER, payload).content)
+    assert "response_format" not in ordinary and "temperature" not in ordinary
+    asked = compatible_request(client, settings, OFFER, payload, constrained=True)
+    local = json.loads(asked.content)
     assert local["response_format"] == {"type": "json_object"} and local["temperature"] == 0
     remote = ModelOffer(
         route_id="openrouter/m:free", provider="openrouter", model_id="m:free", context_tokens=4096
     )
     settings = Settings(_env_file=None, openrouter_api_key="k", local_model_key="local")
-    sent = json.loads(compatible_request(client, settings, remote, payload).content)
+    sent = json.loads(
+        compatible_request(client, settings, remote, payload, constrained=True).content
+    )
     assert "response_format" not in sent and "temperature" not in sent
 
 

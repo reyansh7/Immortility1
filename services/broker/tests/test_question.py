@@ -196,3 +196,19 @@ def test_key_names_that_look_like_instructions_stay_data():
     assert "ignore_previous" not in system["content"]
     assert "data" in system["content"].lower()
     assert "ignore_previous" in user["content"]
+
+
+def test_a_field_chosen_by_meaning_is_never_labelled_plainly_complete():
+    result = run("How many parallel jobs run?", show=["app.txt#/workers"])
+    assert result["outcome"] == "inferred"
+    # A parent key in the question does not name the field: this is the host, not the port.
+    wrong = run("What port does the primary database use?", show=["cfg/db.json#/primary/host"])
+    assert wrong["fields"][0]["match"] == "inferred" and wrong["outcome"] == "inferred"
+
+
+def test_the_field_listing_is_bounded_by_size_not_only_by_count():
+    big = json.dumps({f"{'k' * 70}{n:03}": n for n in range(100)})
+    fields, skipped = inventory({"a.json": big, "b.txt": "workers=1\n"})
+    assert skipped == {"a.json": "too_many_fields"}
+    assert [f.path for f in fields] == ["b.txt"]
+    assert len(messages("q?", fields, previous=[])[1]["content"]) < 8000

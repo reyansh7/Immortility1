@@ -9,6 +9,7 @@ export interface Verification {
   question: string;
   outcome:
     | "complete"
+    | "inferred"
     | "partial"
     | "unknown"
     | "ambiguous"
@@ -38,6 +39,7 @@ type Tone = "verified" | "partial" | "open" | "stopped";
 
 const outcomes: Record<Verification["outcome"], [Tone, string]> = {
   complete: ["verified", "Verified"],
+  inferred: ["partial", "Values verified, field is a best guess"],
   partial: ["partial", "Partly verified"],
   unknown: ["open", "Not verified"],
   ambiguous: ["open", "Which one do you mean?"],
@@ -92,7 +94,9 @@ export function answerState(task: Task): { tone: Tone; label: string } {
   return { tone, label };
 }
 
-function shown(value: string): string {
+/** ABSENT and UNKNOWN are markers only for a field that was not found. */
+function shown(value: string, state = "unknown"): string {
+  if (state !== "unknown") return value;
   if (value === "ABSENT") return "not present";
   if (value === "UNKNOWN") return "could not be read";
   return value;
@@ -132,7 +136,7 @@ export function FileAnswer({ task }: { task: Task }) {
                   <dt>
                     {field.key} in {field.source}
                   </dt>
-                  <dd>{shown(field.value)}</dd>
+                  <dd>{shown(field.value, field.state)}</dd>
                   {field.match === "inferred" && (
                     <dd className="file-answer-note">
                       Matched by meaning; check this is the field you meant.

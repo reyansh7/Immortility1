@@ -73,6 +73,7 @@ describe("file answers", () => {
   });
 
   it.each([
+    ["inferred", "Values verified, field is a best guess"],
     ["partial", "Partly verified"],
     ["unknown", "Not verified"],
     ["ambiguous", "Which one do you mean?"],
@@ -140,6 +141,19 @@ describe("file answers", () => {
     const view = html(value);
     expect(view).not.toContain("<img");
     expect(view).not.toContain("<a ");
+  });
+
+  it("does not colour a guessed field as verified", () => {
+    expect(answerState(task({ outcome: "inferred" })).tone).not.toBe(
+      "verified",
+    );
+  });
+
+  it("shows a file value that happens to read ABSENT as it is", () => {
+    const view = html(
+      task({ fields: [{ ...verification.fields[0], value: "ABSENT" }] }),
+    );
+    expect(view).toContain(">ABSENT<");
   });
 
   it("says when a field is absent and when a file was not read", () => {

@@ -700,7 +700,12 @@ class ModelRegistry:
 
 
 def compatible_request(
-    client: httpx.AsyncClient, settings: Settings, offer: ModelOffer, payload: dict[str, Any]
+    client: httpx.AsyncClient,
+    settings: Settings,
+    offer: ModelOffer,
+    payload: dict[str, Any],
+    *,
+    constrained: bool = False,
 ) -> httpx.Request:
     """One reviewed transport adapter; no arbitrary body options or hosted tools."""
     body = {
@@ -715,8 +720,9 @@ def compatible_request(
     if offer.provider == "local":
         # Qwen3.5 thinks by default; measured 16 s vs 0.4 s for a short reply (D17).
         body["reasoning_effort"] = "none"
-        # A constrained reply is used only to interpret a question about local files.
-        body.update({k: payload[k] for k in ("response_format", "temperature") if k in payload})
+        # A constrained reply is asked for only to interpret a question about local files.
+        if constrained:
+            body.update({k: payload[k] for k in ("response_format", "temperature") if k in payload})
     key = getattr(settings, PROVIDERS[offer.provider].credential_field).get_secret_value()
     if not key:
         raise BrokerError("missing_key", "Selected provider credential is unavailable.", 403)
