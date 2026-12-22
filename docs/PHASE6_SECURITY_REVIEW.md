@@ -14,7 +14,8 @@ evaluation harness.
 | 1 | independent Claude security subagent | runtime diff | no critical or high; 2 medium, 1 low; fixed |
 | 1 | independent Claude review of implementation and method | runtime and harness | 1 critical and 9 others, all in evaluation integrity; fixed |
 | 2 | independent Claude code reviewer | fixes made after round 1 | no critical or high; 2 medium, 4 low; fixed. Re-check: 3 further low, 2 fixed, 1 accepted |
-| 3 | independent Claude security subagent | whole final runtime diff | no critical, high or medium; 4 low, accepted |
+| 3 | independent Claude security subagent | whole runtime diff at `28b7eed` | no critical, high or medium; 4 low, accepted |
+| 4 | the same reviewer | runtime changes after `28b7eed` (prompt wording, one panel name) | no findings |
 
 Rounds 1 to 3 were static reviews with targeted tests written afterwards for each fix. The multi-agent scan of the Claude
 Security plugin was not run.
@@ -55,6 +56,7 @@ Each is unreachable in the product as shipped, or fails closed. The first three 
 | 4 | Low | A selected file containing a run-binding marker makes the next model call fail with 403 | fails closed, nothing disclosed | take the binding verdict from system messages only |
 | 5 | Low | A tool call over 512 kB is refused before authentication and does not end the read | ending it there would let any local process cancel tasks; the pinned model's output cap cannot produce such a call | none |
 | 6 | Low (evaluation only) | The launcher kills its child after 30 s, the harness allows 45 s for shutdown; canary directories are not reused | only disposable fixture text is involved | none |
+| 7 | Low | If saving fails with a non-broker error after verification, the verified text is stored without `verification` and `finalization` | not triggered; the text is the broker's, not the model's; a runtime change now would not have been tried live | attach both, or fail the read |
 
 ## Not verified
 

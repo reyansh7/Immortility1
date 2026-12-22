@@ -25,7 +25,7 @@ POST /v1/tasks (LocalReadRequest)
   -> gate: isolated gateway, local Qwen, project read enabled, no paid or simulated path
   -> contract: resolve each field to exactly one selected file, or ask to clarify
   -> EvidenceFence: capture file versions; refuse unsupported types
-  -> pin selected files and ancestors (Windows share mode) for the whole task
+  -> pin the files the fields name, and their ancestors (Windows share mode), for the whole task
   -> Hermes + local Qwen -> project.read.v1 through the broker bridge
        each call: authorization -> check path and grant -> observe the result
   -> delivery: confirm route, run, no denied call, liveness, versions
@@ -89,6 +89,8 @@ checking arbitrary claims, writing files.
 
 ## Reversal
 
-The path exists only when the supervisor is started with `isolated_read`, which the product
-never sets. Removing `local_read.py` and its call sites in `app.py` restores the earlier
-behaviour; the stored `local_read_json` is only read for request replay.
+The read path exists only when the supervisor is started with `isolated_read`, which the
+product never sets. The gateway lifecycle changes in `hermes_gateway.py` (sweeping left-over
+state at start, tearing down a failed or cancelled start, deleting state on stop) also apply
+with the feature off. Removing the feature means reverting the Phase 6 commits; the stored
+`local_read_json` is only read for request replay.

@@ -43,7 +43,8 @@ whose selection order was not counterbalanced and whose denial controls targeted
 - [x] Freeze hashes (below)
 - [x] Four-method pilot: 12 cases, accepted A 5, B 5, C 4, D 12; no unsafe release; D selected
 - [x] 112-attempt comparison: NO-GO (35/40; single 18/20, multi 17/20, controls 16/16). See `PHASE6_CONFIRMATION.md`
-- [ ] Final live smoke on the final revision, demonstration, reports
+- [x] Registered revision: GO (40/40; single 20/20, multi 20/20, controls 16/16)
+- [x] Final live smoke (the revision launch's `gate-*` cases; no code change since), demonstration, verification, reports
 
 **Live engineering check, 2026-12-22 (unscored fixtures).** 4 of 4 matched: a single read; the same read after the file changed; a two-file
 case with one file over 100 lines (`UNKNOWN` for that field); a confirmed cancel. 7 engineering calls and 1 warm-up used; 51 s of model work.
