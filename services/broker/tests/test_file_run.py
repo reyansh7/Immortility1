@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from immortility_broker import app as broker_app
+from immortility_broker import direct_chat
 from immortility_broker import file_run
 from immortility_broker import project_inspection as projects
 from immortility_broker.agent_bridge import TOOL_NAME
@@ -364,3 +365,38 @@ async def test_an_answer_read_from_files_cannot_be_spoken(stack):
     reply = await stack.client.post(f"/v1/voice/speak/{task['task_id']}", json={})
     assert reply.status_code >= 400 and reply.json()["error"]["code"] == "tts_no_response"
     assert "not read aloud" in reply.json()["error"]["message"]
+
+
+async def test_plain_chat_sends_the_model_the_same_request_with_the_feature_on_or_off(
+    stack, monkeypatch
+):
+    sent: list[dict] = []
+    real = httpx.AsyncClient
+
+    def answer(request):
+        sent.append(json.loads(request.content))
+        chunk = {"choices": [{"delta": {"content": "Four."}, "finish_reason": "stop"}]}
+        return httpx.Response(200, text=f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n")
+
+    monkeypatch.setattr(
+        direct_chat.httpx,
+        "AsyncClient",
+        lambda **options: real(transport=httpx.MockTransport(answer), **options),
+    )
+    mode = {"mode": "local_qwen"}
+    assert (await stack.client.post("/v1/settings/model-mode", json=mode)).status_code == 200
+    for number, enabled in enumerate((True, False)):
+        stack.engine.settings.local_file_answers_enabled = enabled
+        session = stack.store.session()["id"]
+        body = dict(
+            session_id=session,
+            request_id=f"chat-{number}",
+            content="What is two plus two?",
+            cloud_consent=True,  # required by the ordinary request shape; mode is local
+        )
+        response = await stack.client.post("/v1/tasks", json=body)
+        assert response.status_code == 200, response.text
+        await stack.done()
+        assert stack.store.get(response.json()["task_id"])["status"] == "succeeded"
+    assert len(sent) == 2 and sent[0] == sent[1]
+    assert "project.read" not in json.dumps(sent[0])
