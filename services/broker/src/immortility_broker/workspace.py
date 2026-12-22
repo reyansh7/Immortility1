@@ -19,7 +19,7 @@ import sys
 import tempfile
 import unicodedata
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
@@ -135,6 +135,8 @@ def _read_bytes(path: Path, limit: int) -> bytes:
 
 SOURCE_SUFFIXES = {".py", ".md", ".txt", ".json", ".toml"}
 _PATCH = re.compile(r"PATCH[ \t]+(\S+)\r?\n<<<\r?\n(.*?)\r?\n>>>", re.DOTALL)
+_PATH_TOKEN = re.compile(r"[\w./\\-]+\.(?:py|md|txt|json|toml)\b", re.I)
+BUNDLE_LIMIT = 12000
 
 
 def _linked(path: Path) -> bool:
@@ -245,6 +247,56 @@ def read_source(root: Path, relative: str, limit: int = 8000) -> str:
         return data.decode("utf-8")
     except UnicodeError as error:
         raise BrokerError("tool_denied", "Only UTF-8 text files can be read.", 403) from error
+
+
+def source_bundle(root: Path, request: str) -> tuple[dict[str, str], list[str]]:
+    """Whole files only, those the request names first; also returns the names left out.
+
+    An edit replaces a whole file, so a model that saw part of one would delete the rest.
+    """
+    listing = list_sources(root)
+    named: list[str] = []
+    for token in _PATH_TOKEN.findall(request):
+        token = token.replace("\\", "/").removeprefix("./")
+        wanted = token.casefold()
+        matches = [
+            name
+            for name in listing
+            if name.casefold() == wanted or name.casefold().endswith("/" + wanted)
+        ]
+        if not matches:
+            with suppress(BrokerError):
+                if locate(root, token).is_file():
+                    matches = [token]
+        named.extend(name for name in matches if name not in named)
+    included: dict[str, str] = {}
+    omitted: list[str] = []
+    used = 0
+    for relative in named + [name for name in listing if name not in named]:
+        try:
+            source = read_source(root, relative)
+        except BrokerError as error:
+            if relative in named:
+                raise BrokerError(
+                    error.code,
+                    f"{relative} cannot be edited here: {error.message}",
+                    error.status,
+                ) from error
+            omitted.append(relative)
+            continue
+        size = len(f"FILE {relative}\n{source}\n\n")
+        if used + size > BUNDLE_LIMIT:
+            if relative in named:
+                raise BrokerError(
+                    "context_limit",
+                    f"{relative} does not fit beside the other named files. Edit one file at a time.",
+                    413,
+                )
+            omitted.append(relative)
+            continue
+        included[relative] = source
+        used += size
+    return included, omitted
 
 
 def parse_patch(text: str) -> tuple[str, str] | None:
