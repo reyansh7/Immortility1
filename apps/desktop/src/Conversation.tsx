@@ -209,7 +209,9 @@ export function Messages({
               )}
               <div className={`task-status ${status}`}>
                 {status.replaceAll("_", " ")}
-                {status === "cancelled" ? " · partial response retained" : ""}
+                {status === "cancelled" && !file
+                  ? " · partial response retained"
+                  : ""}
                 {live?.metrics &&
                   ` · ${live.metrics.route_mode} · ${live.metrics.calls} model calls · ${live.metrics.latency_ms} ms`}
                 {live?.metrics?.first_token_ms !== undefined &&

@@ -230,6 +230,33 @@ describe("file answers", () => {
     expect(on).toContain("Follows your last file question");
   });
 
+  it("folds the picker to one line so that answers stay visible", () => {
+    const props = {
+      on: true,
+      files: [
+        { id: "1", name: "a.txt" },
+        { id: "2", name: "b.json" },
+      ],
+      onToggle: () => {},
+      onChange: () => {},
+      following: false,
+    };
+    const choosing = renderToStaticMarkup(<FileAsk {...props} selected={[]} />);
+    expect(choosing).toContain('open=""');
+    // After a restart nothing is ticked, so the list must be there to tick.
+    const reopened = renderToStaticMarkup(
+      <FileAsk {...props} following selected={[]} />,
+    );
+    expect(reopened).toContain('open=""');
+    for (const state of [{ following: true }, { busy: true }]) {
+      const folded = renderToStaticMarkup(
+        <FileAsk {...props} {...state} selected={["1", "2"]} />,
+      );
+      expect(folded).not.toContain('open=""');
+      expect(folded).toContain("<summary>2 files: a.txt, b.json</summary>");
+    }
+  });
+
   it("turns the composer into a question box without cloud permissions", () => {
     const view = renderToStaticMarkup(
       <Composer

@@ -767,6 +767,7 @@ function App() {
           files={files}
           selected={chosen}
           following={followUpOf(tasks) !== null}
+          busy={!!active || sending}
           onToggle={() => {
             if (!askFiles) void loadFiles();
             setAskFiles(!askFiles);

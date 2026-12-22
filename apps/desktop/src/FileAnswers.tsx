@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { Task } from "./state";
 
 export interface FileChoice {
@@ -244,6 +245,7 @@ export function FileAsk({
   files,
   selected,
   following,
+  busy = false,
   onToggle,
   onChange,
 }: {
@@ -251,9 +253,16 @@ export function FileAsk({
   files: FileChoice[];
   selected: string[];
   following: boolean;
+  busy?: boolean;
   onToggle: () => void;
   onChange: (ids: string[]) => void;
 }) {
+  // Choosing needs room; reading an answer needs it more.
+  const [open, setOpen] = useState(selected.length === 0);
+  useEffect(() => {
+    if (busy) setOpen(false);
+  }, [busy]);
+  const names = files.filter((f) => selected.includes(f.id)).map((f) => f.name);
   return (
     <div className="file-ask">
       <button type="button" aria-pressed={on} onClick={onToggle}>
@@ -261,11 +270,22 @@ export function FileAsk({
       </button>
       {on && (
         <>
-          <FilePicker files={files} selected={selected} onChange={onChange} />
-          <p className="hint">
-            Only the files you tick are read, by the local model. Answers and
-            the values in them are kept in this conversation.
-          </p>
+          <details
+            className="file-choice"
+            open={open}
+            onToggle={(event) => setOpen(event.currentTarget.open)}
+          >
+            <summary>
+              {names.length
+                ? `${names.length} ${names.length === 1 ? "file" : "files"}: ${names.join(", ")}`
+                : "Choose files"}
+            </summary>
+            <FilePicker files={files} selected={selected} onChange={onChange} />
+            <p className="hint">
+              Only the files you tick are read, by the local model. Answers and
+              the values in them are kept in this conversation.
+            </p>
+          </details>
           {following && (
             <p className="hint">
               Follows your last file question. Files are read again.
