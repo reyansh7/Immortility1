@@ -219,6 +219,11 @@ class QuestionRunner:
                 engine.active = None
                 engine.workflow_wake.set()
 
+    @property
+    def running(self) -> bool:
+        """Whether a question, including its gateway teardown, is still in progress."""
+        return bool(self._running)
+
     async def close(self) -> None:
         if self._running:
             await asyncio.wait(list(self._running), timeout=15)
