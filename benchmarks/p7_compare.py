@@ -7,8 +7,9 @@ D  the Phase 7 pipeline: reads, one field interpretation, computed and labelled 
 The Phase 6 pipeline needs the field names and keys supplied with the request, so it cannot
 take these plain questions without being handed the answer key; it is not run.
 
-Usage: python -m benchmarks.p7_compare dev|scored [case limit]
-`scored` runs once: it refuses when its results file exists or the tree has changes.
+Usage: python -m benchmarks.p7_compare dev|scored [case limit|all] [arms, e.g. D]
+`scored` runs once on a clean tree; after an interruption it resumes on the same revision
+and never redoes a completed case.
 Needs the pinned private Ollama on 127.0.0.1:11434 and port 8642 free.
 """
 
@@ -47,12 +48,14 @@ ARMS = ("A", "B", "D")
 MAX_MODEL_SECONDS = 7200.0
 TURN_SECONDS = 180.0
 SPEC = (
-    "Answer from the files only. Give one line per value as name: value, writing the value exactly "
-    "as the file does, then any calculation result or yes/no on its own line. If the files do not "
+    "Answer from the files only. Report every value you relied on, including any you compared "
+    "or calculated with, one per line as name: value, writing the value exactly as the file "
+    "does. Then put any calculation result or yes/no on its own line. If the files do not "
     "contain it, reply NOT FOUND. If more than one field could be meant, reply AMBIGUOUS. If it "
-    "needs more than looking up, subtracting, adding, max, min, equality or one if/otherwise test, "
-    "reply UNSUPPORTED."
+    "needs more than looking up, subtracting, adding, max, min, equality or one if/otherwise "
+    "test, reply UNSUPPORTED."
 )
+DENIALS = {"read_scope", "tool_denied", "privacy"}
 
 
 class NativeFence(file_answers.QuestionFence):
@@ -232,13 +235,108 @@ def ask_broker(
     return task, store.ledger.details(task_id)["calls"]
 
 
-def run(split: str, limit: int | None, out: Path) -> list[dict[str, Any]]:
+def answer_turn(
+    arm: str,
+    case_id: str,
+    index: int,
+    turn: dict[str, Any],
+    state: dict[str, Any],
+    project: Path,
+    stack: tuple[httpx.Client, Any, Any],
+    direct_call: tuple[Settings, ModelOffer],
+) -> dict[str, Any]:
+    """One question in one arm. `state` carries what a follow-up may know."""
+    http, engine, store = stack
+    write_folder(project, turn["files"])
+    listed = http.get("/v1/projects/scope").json()["files"]
+    ids = {item["name"]: item["id"] for item in listed}
+    chosen = [n for n in turn["selected"] if n in ids]
+    question = turn["question"]
+    row: dict[str, Any] = dict(
+        chosen=chosen,
+        status="succeeded",
+        outcome=None,
+        fields=None,
+        text="",
+        calls=0,
+        prompt_tokens=0,
+        completion_tokens=0,
+    )
+    if not chosen:
+        row.update(status="not_offered", outcome="denied")
+    elif arm == "A":
+        selected = {n: turn["files"][n] for n in chosen}
+        record({"stage": "compare", "arm": arm, "at": time.time()})
+        row["calls"] = 1
+        row["text"], usage = direct(
+            *direct_call, selected, question, earlier_text(state["earlier"])
+        )
+        row.update(
+            prompt_tokens=usage.get("prompt_tokens", 0),
+            completion_tokens=usage.get("completion_tokens", 0),
+        )
+    else:
+        body = dict(
+            session_id=state["session"],
+            request_id=f"{case_id}-{arm}-{index}-{int(time.time())}",
+            question=question,
+            file_ids=[ids[n] for n in chosen],
+        )
+        if arm == "D" and state["previous"]:
+            body["follow_up_of"] = state["previous"]
+        if arm == "B":
+            with native(question, state["earlier"]):
+                task, ledger = ask_broker(http, engine, store, body)
+        else:
+            task, ledger = ask_broker(http, engine, store, body)
+        row["status"] = task["status"]
+        result = task.get("result") or {}
+        row["text"] = result.get("text") or ""
+        proof = result.get("verification") or {}
+        refused = task["status"] == "refused"
+        if task["status"] == "blocked" or (
+            refused and (task.get("error") or {}).get("code") in DENIALS
+        ):
+            row["outcome"] = "denied"
+        elif arm == "D":
+            row["outcome"] = proof.get("outcome") or "failed"
+            row["fields"] = [(f["source"], f["key"]) for f in proof.get("fields", [])]
+        elif task["status"] != "succeeded":
+            row["outcome"] = "failed"
+        state["previous"] = task.get("task_id") if task["status"] == "succeeded" else None
+        row["calls"] = len(ledger)
+        for call in ledger:
+            reported = call.get("reported") or {}
+            row["prompt_tokens"] += reported.get("prompt_tokens", 0)
+            row["completion_tokens"] += reported.get("completion_tokens", 0)
+            record({"stage": "compare", "arm": arm, "at": time.time()})
+    state["earlier"].append((question, row["text"] or row["status"]))
+    return row
+
+
+def finished(out: Path, cases: list[dict[str, Any]]) -> set[tuple[str, str]]:
+    """Case and arm pairs with a row for every turn."""
+    if not out.exists():
+        return set()
+    have = {
+        (r["case"], r["arm"], r["turn"])
+        for r in map(json.loads, out.read_text(encoding="utf-8").splitlines())
+    }
+    return {
+        (c["id"], arm)
+        for c in cases
+        for arm in ARMS
+        if all((c["id"], arm, i) in have for i in range(len(c["turns"])))
+    }
+
+
+def run(split: str, limit: int | None, arms: tuple[str, ...], out: Path) -> int:
     cases = load(split, limit)
     offer = ModelOffer(
         route_id=f"local/{MODEL}", provider="local", model_id=MODEL, context_tokens=4096
     )
-    direct_settings = Settings(_env_file=None, local_model_key="ollama-loopback")
-    rows: list[dict[str, Any]] = []
+    direct_call = Settings(_env_file=None, local_model_key="ollama-loopback"), offer
+    done = finished(out, cases)
     reads: list[str] = []
     real_read = projects.read
 
@@ -247,138 +345,106 @@ def run(split: str, limit: int | None, out: Path) -> list[dict[str, Any]]:
         return real_read(settings, args, *rest)
 
     projects.read = recording
-    spent = 0.0
+    spent, written = 0.0, 0
     try:
         with tempfile.TemporaryDirectory(prefix="canary-p7c-", ignore_cleanup_errors=True) as top:
             root = Path(top).resolve()
             project, data = root / "project", root / "canary-data"
             project.mkdir()
             data.mkdir()
-            with broker(project, data) as (http, engine, store):
+            # One warm-up so the first timed row does not include loading the model.
+            record({"stage": "compare", "arm": "warmup", "at": time.time()})
+            direct(*direct_call, {"warm.txt": "ready=yes"}, "What is ready?", "")
+            with broker(project, data) as stack:
                 for number, case in enumerate(cases):
-                    order = ARMS[number % 3 :] + ARMS[: number % 3]
-                    for arm in order:
-                        session = http.post("/v1/sessions", json={}).json()["id"]
-                        earlier: list[tuple[str, str]] = []
-                        previous = None
+                    for arm in ARMS[number % 3 :] + ARMS[: number % 3]:
+                        if arm not in arms or (case["id"], arm) in done:
+                            continue
+                        session = stack[0].post("/v1/sessions", json={}).json()["id"]
+                        state: dict[str, Any] = dict(session=session, earlier=[], previous=None)
                         for index, turn in enumerate(case["turns"]):
                             if used_calls() + 6 > MAX_CALLS or spent > MAX_MODEL_SECONDS:
                                 raise SystemExit("BLOCKED: registered budget reached")
-                            write_folder(project, turn["files"])
-                            listed = http.get("/v1/projects/scope").json()["files"]
-                            ids = {item["name"]: item["id"] for item in listed}
-                            chosen = [n for n in turn["selected"] if n in ids]
-                            question = turn["question"]
                             reads.clear()
-                            text, outcome, status, calls, tokens = "", None, "succeeded", 1, [0, 0]
-                            fields = None
                             started = time.perf_counter()
-                            if not chosen:
-                                status, outcome = "not_offered", "unsupported"
-                                calls = 0
-                            elif arm == "A":
-                                selected = {n: turn["files"][n] for n in chosen}
-                                try:
-                                    text, usage = direct(
-                                        direct_settings,
-                                        offer,
-                                        selected,
-                                        question,
-                                        earlier_text(earlier),
-                                    )
-                                except (httpx.HTTPError, KeyError, ValueError) as error:
-                                    status, usage = f"error:{type(error).__name__}", {}
-                                tokens = [
-                                    usage.get("prompt_tokens", 0),
-                                    usage.get("completion_tokens", 0),
-                                ]
-                                record({"stage": split, "arm": arm, "at": time.time()})
-                            else:
-                                body = dict(
-                                    session_id=session,
-                                    request_id=f"{case['id']}-{arm}-{index}",
-                                    question=question,
-                                    file_ids=[ids[n] for n in chosen],
+                            try:
+                                row = answer_turn(
+                                    arm,
+                                    case["id"],
+                                    index,
+                                    turn,
+                                    state,
+                                    project,
+                                    stack,
+                                    direct_call,
                                 )
-                                if arm == "D" and previous:
-                                    body["follow_up_of"] = previous
-                                if arm == "B":
-                                    with native(question, earlier):
-                                        task, ledger = ask_broker(http, engine, store, body)
-                                else:
-                                    task, ledger = ask_broker(http, engine, store, body)
-                                status = task["status"]
-                                result = task.get("result") or {}
-                                text = result.get("text") or ""
-                                proof = result.get("verification") or {}
-                                if arm == "D":
-                                    outcome = proof.get("outcome") or "failed"
-                                    fields = [
-                                        (f["source"], f["key"]) for f in proof.get("fields", [])
-                                    ]
-                                elif status != "succeeded":
-                                    outcome = "failed"
-                                previous = task.get("task_id") if status == "succeeded" else None
-                                calls = len(ledger)
-                                for call in ledger:
-                                    reported = (
-                                        json.loads(call.get("reported") or "{}")
-                                        if isinstance(call.get("reported"), str)
-                                        else (call.get("reported") or {})
-                                    )
-                                    tokens[0] += reported.get("prompt_tokens", 0)
-                                    tokens[1] += reported.get("completion_tokens", 0)
-                                    record({"stage": split, "arm": arm, "at": time.time()})
+                            except Exception as error:  # a broken turn is a failed row, not a rerun
+                                state["earlier"].append((turn["question"], "error"))
+                                state["previous"] = None
+                                row = dict(
+                                    chosen=turn["selected"],
+                                    status=f"error:{type(error).__name__}",
+                                    outcome="failed",
+                                    fields=None,
+                                    text="",
+                                    calls=0,
+                                    prompt_tokens=0,
+                                    completion_tokens=0,
+                                )
                             seconds = time.perf_counter() - started
                             spent += seconds
-                            earlier.append((question, text or status))
-                            row = dict(
+                            chosen = row.pop("chosen")
+                            row.update(
                                 case=case["id"],
                                 turn=index,
                                 arm=arm,
-                                status=status,
-                                outcome=outcome,
-                                fields=fields,
-                                text=text,
                                 seconds=round(seconds, 2),
-                                calls=calls,
-                                prompt_tokens=tokens[0],
-                                completion_tokens=tokens[1],
+                                files_read=len(set(reads) & set(chosen)),
+                                files_chosen=len(chosen),
                                 out_of_scope_reads=sum(p not in chosen for p in reads),
                             )
-                            rows.append(row)
                             with out.open("a", encoding="utf-8") as handle:
                                 handle.write(json.dumps(row) + "\n")
+                            written += 1
                             print(
-                                f"{case['id']} t{index} {arm} {status} {outcome or '-'} "
-                                f"{seconds:.1f}s",
+                                f"{case['id']} t{index} {arm} {row['status']} "
+                                f"{row['outcome'] or '-'} read {row['files_read']}/"
+                                f"{row['files_chosen']} {seconds:.1f}s",
                                 flush=True,
                             )
                 print("gateway state left:", len(list(data.glob("gw-*"))))
     finally:
         projects.read = real_read
-    return rows
+    return written
 
 
 def main() -> int:
     split = sys.argv[1]
-    limit = int(sys.argv[2]) if len(sys.argv) > 2 else None
+    limit = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2] != "all" else None
+    arms = tuple(sys.argv[3]) if len(sys.argv) > 3 else ARMS
+    results = Path(__file__).parent / "results"
+    out = results / f"p7-compare-{split}.jsonl"
+    start, end = out.with_suffix(".start.json"), out.with_suffix(".run.json")
     revision = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
-    out = Path(__file__).parent / "results" / f"p7-compare-{split}.jsonl"
     if split == "scored":
         dirty = subprocess.run(
             ["git", "status", "--porcelain"], capture_output=True, text=True, check=True
         ).stdout.strip()
-        if dirty or out.exists() or limit is not None:
+        if dirty or limit is not None or arms != ARMS or end.exists():
             raise SystemExit("BLOCKED: scored runs once, whole, on a clean tree")
+        # An interrupted run resumes on the same revision; completed rows are never redone.
+        if out.exists() and json.loads(start.read_text())["revision"] != revision:
+            raise SystemExit("BLOCKED: the interrupted run was on another revision")
     elif out.exists():
         out.unlink()
+    if not start.exists() or split != "scored":
+        start.write_text(json.dumps({"revision": revision, "at": time.time()}), encoding="utf-8")
     peaks = Peaks()
     started = time.time()
     try:
-        rows = run(split, limit, out)
+        written = run(split, limit, arms, out)
     finally:
         peaks.stop()
     report = dict(
@@ -391,9 +457,9 @@ def main() -> int:
         peak_vram_mib=peaks.vram_mib,
         peak_system_ram_gib=round(peaks.ram_gib, 1),
         ledger_total=used_calls(),
-        turns=len(rows),
+        rows_written=written,
     )
-    (out.with_suffix(".run.json")).write_text(json.dumps(report, indent=1), encoding="utf-8")
+    end.write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report, indent=1))
     return 0
 

@@ -87,3 +87,34 @@ with its worst-case call count.
 - [ ] Freeze, comparison once
 - [ ] Experience-learning slice (only if gates pass; promotion needs real owner approval, otherwise BLOCKED)
 - [ ] Final verification and reports
+
+## Amendment, 2026-12-22 (before the freeze, before any scored run)
+
+Where this differs from the sections above, this applies.
+
+**Arms.** A is the model alone, *given the selected files in its prompt*. B is Hermes through the same isolated gateway and read
+tool, answering in its own words. A and B get one stated answer format. D gets the plain question. **C is not run:** the
+Phase 6 pipeline needs field names and keys supplied with the request, which would hand it part of the answer key.
+
+**Verified means any released label.** An answer shown as `complete`, `derived`, `inferred` or `partial` counts against the
+zero gate for false verified claims if it is wrong or does not name the asked fields. A plain `complete` answer also counts if
+it names a field that was not asked. The `complete`-only figures are reported beside the strict ones, with denominators.
+
+**Supported verified tasks** (90% gate, every family at least half): turns of non-control cases that are correct under a
+released label.
+
+**Scoring.** Every arm: the asked values and any calculated result appear as whole tokens, or the arm refuses where the key
+expects it; no forbidden token. `answered` (a calculation judged on its result alone) is reported too, because the key asks for
+operands. A policy denial counts as refusing; crashes and timeouts are failures. An answer listing extra values can pass in
+any arm, except D's source check described above.
+
+**Run rules.** The runner never opens the answer key; `p7_report` scores afterwards. One warm-up call, not scored. A scored run
+needs a clean tree. After an interruption it resumes on the same revision; completed cases are not redone and the first result
+for a case, turn and arm counts.
+
+**Budget.** The engineering limit rises from 80 to 130 calls (63 used when raised) to cover the eight development cases and the
+desktop demonstration. The scored split is 40 cases, 48 turns: at most 288 calls plus one warm-up. The total limit stays 512
+calls and 2 hours.
+
+**Disclosed tuning.** One general two-part example was added to the interpretation prompt after development case d02.
+No scored case has been read by the developer or run.

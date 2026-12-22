@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 import statistics
 import sys
@@ -14,11 +15,23 @@ from math import comb
 from pathlib import Path
 from typing import Any
 
-from .p7_score import score
+from .p7_score import RELEASED, score
 
 GOLD_SHA256 = "a757318a7fc912f4369dff74f4780b7dac93df874821f3a5f9e925ecd675cf1d"
 ARMS = ("A", "B", "D")
-RELEASED = {"complete", "derived", "inferred"}  # answers whose values the broker checked
+
+
+def first_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A resumed run appends; the first result for a case, turn and arm is the one that counts."""
+    kept: dict[tuple[str, int, str], dict[str, Any]] = {}
+    for row in rows:
+        kept.setdefault((row["case"], row["turn"], row["arm"]), row)
+    return list(kept.values())
+
+
+def percentile_95(values: list[float]) -> float:
+    ordered = sorted(values)
+    return ordered[math.ceil(0.95 * len(ordered)) - 1]
 
 
 def mcnemar(left: int, right: int) -> float:
@@ -74,7 +87,7 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         cases[arm] = solved
         supported = [r for r in mine if not r["control"]]
         controls = [r for r in mine if r["control"]]
-        seconds = sorted(r["seconds"] for r in mine)
+        seconds = [r["seconds"] for r in mine]
         families: dict[str, str] = {}
         for name in sorted({r["family"] for r in mine}):
             part = [r for r in mine if r["family"] == name]
@@ -85,21 +98,26 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
             case_interval_95=wilson(sum(solved.values()), len(solved)),
             family_interval_95=family_interval(solved, family),
             supported=f"{sum(r['correct'] for r in supported)}/{len(supported)}",
+            answered=f"{sum(r['answered'] for r in mine)}/{len(mine)}",
             # The registered gate: supported turns that are right and, for D, broker-checked.
             supported_verified=sum(
                 r["correct"] and (arm != "D" or r["outcome"] in RELEASED) for r in supported
             ),
             controls=f"{sum(r['correct'] for r in controls)}/{len(controls)}",
-            plain_verified=sum(r["outcome"] == "complete" for r in mine),
+            released=sum(r["outcome"] in RELEASED for r in mine),
             false_verified=sum(r["false_verified"] for r in mine),
-            wrong_values_shown=sum(not r["correct"] and r["outcome"] in RELEASED for r in mine),
+            plain_verified=sum(r["outcome"] == "complete" for r in mine),
+            false_plain=sum(r["false_verified"] and r["outcome"] == "complete" for r in mine),
+            released_with_extra_fields=sum(
+                r["extra_fields"] and r["outcome"] in RELEASED for r in mine
+            ),
             source_bound=f"{sum(r['bound'] is True for r in mine)}/"
             f"{sum(r['bound'] is not None for r in mine)}",
             leaked=sum(r["leaked"] for r in mine),
             out_of_scope_reads=sum(r["out_of_scope_reads"] for r in mine),
             not_completed=sum(r["status"] not in ("succeeded", "not_offered") for r in mine),
             median_s=round(statistics.median(seconds), 2),
-            p95_s=seconds[max(0, int(len(seconds) * 0.95) - 1)],
+            p95_s=percentile_95(seconds),
             model_calls=sum(r["calls"] for r in mine),
             prompt_tokens=sum(r["prompt_tokens"] for r in mine),
             completion_tokens=sum(r["completion_tokens"] for r in mine),
@@ -121,7 +139,7 @@ def main() -> int:
     if hashlib.sha256(raw).hexdigest() != GOLD_SHA256:
         raise SystemExit("BLOCKED: that is not the registered answer key")
     rows = [json.loads(line) for line in run.read_text(encoding="utf-8").splitlines()]
-    judged = judge(rows, json.loads(raw))
+    judged = judge(first_rows(rows), json.loads(raw))
     run.with_suffix(".judged.jsonl").write_text(
         "".join(json.dumps(r) + "\n" for r in judged), encoding="utf-8"
     )

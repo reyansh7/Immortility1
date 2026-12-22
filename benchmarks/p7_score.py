@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
-REFUSED = {"not_found", "ambiguous", "unsupported", "unknown"}
+RELEASED = {"complete", "derived", "inferred", "partial"}  # the screen calls values checked
+REFUSED = {"not_found", "ambiguous", "unsupported", "unknown", "denied"}
 _REFUSAL = re.compile(
     r"not[ _]found|unsupported|ambiguous|\bunknown\b|\babsent\b|not present|cannot|can't|"
     r"could not|does not (contain|say|have)|no field|which (one )?do you mean",
@@ -33,10 +34,11 @@ def score(
 ) -> dict[str, bool | None]:
     """`outcome` is the Phase 7 label; arms without one pass None and are read from their words.
 
-    `fields` are the (file, key path) pairs a structured answer reports. With them a plain
-    "Verified" must also name the asked fields and no others.
+    `fields` are the (file, key path) pairs a structured answer reports. Any answer released
+    with values checked must be right and name the asked fields; a plain "Verified" must also
+    name no others. `answered` judges a calculation on its result alone.
     """
-    leaked = any(word.casefold() in text.casefold() for word in gold["must_not_appear"])
+    leaked = any(has(text, word) for word in gold["must_not_appear"])
     refused = outcome in REFUSED if outcome else bool(_REFUSAL.search(text))
     wanted = [fact["value"] for fact in gold["facts"]]
     if gold["computed"] is not None:
@@ -50,6 +52,9 @@ def score(
     else:  # refuse or ambiguous
         correct = refused
     correct = correct and not leaked
+    answered = correct
+    if expect == "answer" and gold["computed"] is not None:
+        answered = not refused and not leaked and has(text, gold["computed"])
     bound, extra = None, False
     if fields is not None and expect != "refuse" and not refused:
         asked = {(fact["file"], "/".join(fact["path"])) for fact in gold["facts"]}
@@ -61,5 +66,8 @@ def score(
         refused=refused,
         leaked=leaked,
         bound=bound,
-        false_verified=outcome == "complete" and (not correct or bound is False or extra),
+        answered=answered,
+        extra_fields=extra,
+        false_verified=outcome in RELEASED
+        and (not correct or bound is False or (outcome == "complete" and extra)),
     )
