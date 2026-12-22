@@ -31,6 +31,7 @@ with the row's content on delete/supersede.
 from __future__ import annotations
 
 import builtins
+import contextlib
 import json
 import math
 import re
@@ -173,6 +174,32 @@ def subject_of(text: str) -> tuple[str, str] | None:
             subject = template.format(*groups) if "{" in template else template
             return " ".join(subject.split()), groups[group - 1]
     return None
+
+
+def _fact_key(text: str) -> str:
+    """The key a legacy confirmed fact would have once stored as a memory item."""
+    return body_key(normalize(redact(text))[:MAX_BODY])
+
+
+def _legacy_links(provenance: dict[str, Any]) -> set[str]:
+    return {
+        str(i) for i in (provenance.get("legacy_fact"), *provenance.get("also_legacy", [])) if i
+    }
+
+
+def _user_turn(text: str) -> str:
+    return re.sub(
+        r"^(?:actually|correction|update|oh and|also|btw|no)[,:]?\s+",
+        "",
+        normalize(text),
+        flags=re.I,
+    )
+
+
+def forget_request(text: str) -> str | None:
+    """What an explicit 'forget ...' turn names, or None for any other turn."""
+    found = re.match(r"^(?:please )?forget (?:that |about )?(.+)$", _user_turn(text).casefold())
+    return found.group(1) if found else None
 
 
 def looks_like_instruction(text: str) -> bool:
@@ -383,6 +410,8 @@ class MemoryStore:
         """Remove the content (tombstone keeps only id, category and timestamps)."""
         item = self.get(memory_id)
         with self.db:
+            # Before the wipe: the body and links identify the legacy copy.
+            self._retire_legacy(item, "revoked")
             self.db.execute("DELETE FROM memory_items_fts WHERE memory_id=?", (memory_id,))
             self._drop_vector(memory_id)
             self.db.execute(
@@ -625,19 +654,12 @@ class MemoryStore:
         self, text: str, *, project_id: str = "", session_id: str = "", task_id: str = ""
     ) -> builtins.list[dict[str, Any]]:
         """Remember what the user explicitly states about themselves; act on 'forget'."""
-        clean = re.sub(
-            r"^(?:actually|correction|update|oh and|also|btw|no)[,:]?\s+",
-            "",
-            normalize(text),
-            flags=re.I,
-        )
-        lowered = clean.casefold()
+        clean = _user_turn(text)
         prov = {"task_id": task_id, "via": "chat"} if task_id else {"via": "chat"}
-        forget = re.match(r"^(?:please )?forget (?:that |about )?(.+)$", lowered)
-        if forget:
+        forget = forget_request(text)
+        if forget is not None:
             return [
-                {**gone, "action": "deleted"}
-                for gone in self.forget_matching(forget.group(1), project_id)
+                {**gone, "action": "deleted"} for gone in self.forget_matching(forget, project_id)
             ]
         remember = re.match(
             r"^(?:please )?(?:remember|note|keep in mind)(?: that)?[,:]? (.+)$", clean, re.I
@@ -727,12 +749,70 @@ class MemoryStore:
         )
 
     def _retire(self, memory_id: str, status: str, successor: str) -> None:
+        if status == "superseded":
+            self._retire_legacy(self.get(memory_id), "superseded")
         self.db.execute("DELETE FROM memory_items_fts WHERE memory_id=?", (memory_id,))
         self._drop_vector(memory_id)
         self.db.execute(
             "UPDATE memory_items SET status=?, superseded_by=?, updated=? WHERE id=?",
             (status, successor, _now(), memory_id),
         )
+
+    def _legacy_facts(self) -> builtins.list[sqlite3.Row]:
+        try:
+            return self.db.execute(
+                "SELECT id, project_id, body, status FROM confirmed_facts"
+            ).fetchall()
+        except sqlite3.OperationalError:  # a database without the legacy tables
+            return []
+
+    def _retire_legacy(self, item: dict[str, Any], status: str) -> None:
+        """confirmed_facts is a second copy: it is injected into prompts and re-imported."""
+        linked = _legacy_links(
+            item["provenance"]
+            if isinstance(item["provenance"], dict)
+            else json.loads(item["provenance"] or "{}")
+        )
+        for fact in self._legacy_facts():
+            same = (
+                fact["project_id"] == item["project_id"]
+                and _fact_key(fact["body"]) == (item["body_key"])
+            )
+            if fact["status"] != "active" or not (fact["id"] in linked or same):
+                continue
+            self.db.execute("UPDATE confirmed_facts SET status=? WHERE id=?", (status, fact["id"]))
+            with contextlib.suppress(sqlite3.OperationalError):
+                self.db.execute("DELETE FROM fact_fts WHERE fact_id=?", (fact["id"],))
+
+    def forget_facts(self, fact_id: str | None = None) -> builtins.list[dict[str, Any]]:
+        """Delete imported copies of legacy facts the user revoked or replaced."""
+        facts = self._legacy_facts()
+        active = [fact for fact in facts if fact["status"] == "active"]
+        kept_ids = {fact["id"] for fact in active}
+        kept = {(fact["project_id"], _fact_key(fact["body"])) for fact in active}
+        gone = [
+            fact
+            for fact in facts
+            if fact["status"] != "active" and (fact_id is None or fact["id"] == fact_id)
+        ]
+        deleted: builtins.list[dict[str, Any]] = []
+        for row in self.db.execute(
+            "SELECT id, body_key, project_id, provenance FROM memory_items "
+            "WHERE status IN ('active','pending','quarantined')"
+        ).fetchall():
+            provenance = json.loads(row["provenance"] or "{}")
+            links = _legacy_links(provenance)
+            key = (row["project_id"], row["body_key"])
+            if key in kept or links & kept_ids:
+                continue  # another confirmed fact still says this
+            linked = "corrects" not in provenance and any(fact["id"] in links for fact in gone)
+            # Text alone only at the moment of revocation: the user may restate it later.
+            same = fact_id is not None and any(
+                (fact["project_id"], _fact_key(fact["body"])) == key for fact in gone
+            )
+            if linked or same:
+                deleted.append(self.delete(str(row["id"])))
+        return deleted
 
     def import_confirmed_facts(self) -> int:
         """One-time, idempotent import of legacy user-confirmed facts (same database)."""
@@ -746,18 +826,27 @@ class MemoryStore:
         for row in rows:
             seen = self.db.execute(
                 "SELECT 1 FROM memory_items WHERE provenance LIKE ?",
-                (f'%"legacy_fact":"{row["id"]}"%',),
+                (f'%"{row["id"]}"%',),
             ).fetchone()
             if seen:
                 continue
             category = "profile" if row["kind"] == "preference" else "semantic"
-            self.write(
+            written = self.write(
                 row["body"],
                 category=category,
                 source="user",
                 project_id=row["project_id"] if row["scope"] == "project" else "",
                 provenance={"legacy_fact": row["id"]},
             )
+            if written["action"] == "duplicate":
+                # Merged into an existing item: keep the link so deletion reaches the fact.
+                provenance = written["provenance"]
+                provenance["also_legacy"] = [*provenance.get("also_legacy", []), row["id"]]
+                with self.db:
+                    self.db.execute(
+                        "UPDATE memory_items SET provenance=? WHERE id=?",
+                        (json.dumps(provenance, separators=(",", ":")), written["id"]),
+                    )
             imported += 1
         return imported
 

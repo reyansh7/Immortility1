@@ -57,7 +57,7 @@ from .pointer import MoveCursorRequest, move_cursor, parse_pointer_command
 from .pointer import describe as describe_pointer
 from .providers import LOCAL_CONTEXT_TOKENS
 from .hermes_gateway import GatewayRuntime, GatewaySupervisor, authorize_call
-from .memory_v1 import MemoryStore
+from .memory_v1 import MemoryStore, forget_request
 from .simulated import SimulatedRoute, SimulatedUpstream
 from .permission_policy import govern
 from .policy import MODEL, guard_secret_egress, inference_payload
@@ -1155,6 +1155,15 @@ class Engine:
         )
         self.tool_evidence = []
         self.answer_complete = False
+        forgetting = (
+            self.memory is not None
+            and not screen
+            and not verified_read
+            and forget_request(content) is not None
+        )
+        if forgetting:
+            # "Forget X" repeats X: this turn joins no history, note, search or episodic record.
+            self.store.forget(task["session_id"], task_id)
         if self.memory is not None and not screen and not verified_read:
             # P3: the user's own statements ("my X is Y", "remember that ...", "forget ...")
             # are captured with this task as provenance before any model sees the turn.
@@ -1674,7 +1683,13 @@ class Engine:
                 return
             if not screen and not verified_read:  # local-only inputs stay out of recall
                 self.store.remember(task["session_id"], task_id, memory)
-            if self.memory is not None and not public_task and not screen and not verified_read:
+            if (
+                self.memory is not None
+                and not public_task
+                and not screen
+                and not verified_read
+                and not forgetting
+            ):
                 with contextlib.suppress(BrokerError):
                     # Episodic: what was asked and which verified tools ran. Model prose is
                     # never stored as a fact.
@@ -2472,6 +2487,9 @@ def create_app(
 
             embedder = LoopbackEmbedder(settings.memory_embeddings_model)
         engine.memory = MemoryStore(store.db, embedder)
+        # Revocations made while memory was off reach the imported copies first.
+        for gone in engine.memory.forget_facts():
+            engine.forget_provenance(gone)
         engine.memory.import_confirmed_facts()
     engine.supervisor = supervisor  # diagnostics/benchmarks only; not an authority
     if supervisor is not None:
@@ -3495,15 +3513,29 @@ def create_app(
             )
         ]
 
+    def _sync_facts(replaced: str | None = None) -> None:
+        """Keep the memory v1 copy of the confirmed facts in step, so "forget" reaches them."""
+        if engine.memory is None:
+            return
+        if replaced is not None:
+            for gone in engine.memory.forget_facts(replaced):
+                engine.forget_provenance(gone)
+        with contextlib.suppress(BrokerError):
+            engine.memory.import_confirmed_facts()
+
     @app.post("/v1/memory/facts")
     async def save_fact(body: ConfirmedFact) -> dict[str, str]:
         guard_secret_egress([{"content": body.text}], _fact_keys())
-        return store.confirm_fact(body.scope, body.project_id, body.kind, body.text)
+        fact = store.confirm_fact(body.scope, body.project_id, body.kind, body.text)
+        _sync_facts()
+        return fact
 
     @app.post("/v1/memory/facts/correct")
     async def correct_fact(body: FactCorrection) -> dict[str, str]:
         guard_secret_egress([{"content": body.text}], _fact_keys())
-        return store.correct_fact(body.id, body.text)
+        fact = store.correct_fact(body.id, body.text)
+        _sync_facts(replaced=body.id)
+        return fact
 
     @app.post("/v1/memory/facts/search")
     async def search_facts(body: FactQuery) -> dict[str, Any]:
@@ -3517,7 +3549,9 @@ def create_app(
 
     @app.post("/v1/memory/facts/revoke")
     async def revoke_fact(body: FactRevoke) -> dict[str, str]:
-        return store.revoke_fact(body.id)
+        fact = store.revoke_fact(body.id)
+        _sync_facts(replaced=body.id)
+        return fact
 
     @app.post("/v1/memory/delete")
     async def memory_delete(body: MemoryForget) -> dict[str, int]:
