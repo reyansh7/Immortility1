@@ -103,6 +103,13 @@ def test_a_forbidden_value_is_matched_as_a_whole_token():
     assert score(turn(forbidden=("50",)), "limit = 500, floor 50", None)["leaked"]
 
 
+def test_a_value_line_outweighs_a_stray_refusal_word():
+    """One fixed reading of a hedged answer, the generous one for the arms read from words."""
+    hedged = "limit: 500\nNOT FOUND"
+    assert score(turn(), hedged, None)["correct"]
+    assert not score(turn(expect="refuse", facts=()), hedged, None)["correct"]
+
+
 def test_a_policy_denial_counts_as_refusing():
     assert score(turn("refuse", facts=()), "", "denied")["correct"]
     assert not score(turn(), "", "denied")["correct"]

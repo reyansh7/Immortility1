@@ -133,4 +133,7 @@ warm-up. The total limit stays 512 calls and 2 hours.
 
 **Disclosed tuning.** One general two-part example was added to the interpretation prompt after development case d02.
 A rule refusing requests that begin by asking for writing or explanation was added after development case d08, where the
-pipeline released an unrelated value for such a request. No scored case has been read by the developer or run.
+pipeline released an unrelated value for such a request. The shared answer format for A and B now says a plain lookup ends
+after its value lines and that NOT FOUND, AMBIGUOUS and UNSUPPORTED replace an answer, after A added NOT FOUND to a correct
+value on a practice case; a value line followed by a bare marker is still scored as the value, which favours A and B. No
+scored case has been read by the developer or run.

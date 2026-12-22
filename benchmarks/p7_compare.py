@@ -53,10 +53,11 @@ TURN_SECONDS = 180.0
 SPEC = (
     "Answer from the files only. Report every value you relied on, including any you compared "
     "or calculated with, one per line as name: value, writing the value exactly as the file "
-    "does. Then put any calculation result or yes/no on its own line. If the files do not "
-    "contain it, reply NOT FOUND. If more than one field could be meant, reply AMBIGUOUS. If it "
-    "needs more than looking up, subtracting, adding, max, min, equality or one if/otherwise "
-    "test, reply UNSUPPORTED."
+    "does. Then put any calculation result or yes/no on its own line; a plain lookup ends after "
+    "the value lines. If the files do not contain it, reply NOT FOUND. If more than one field "
+    "could be meant, reply AMBIGUOUS. If it needs more than looking up, subtracting, adding, "
+    "max, min, equality or one if/otherwise test, reply UNSUPPORTED. Those three words replace "
+    "an answer; never add them after one."
 )
 DENIALS = {"read_scope", "tool_denied", "privacy"}
 SENT_LIMITS: list[int] = []  # max_tokens of each Hermes call arm B made, in order
