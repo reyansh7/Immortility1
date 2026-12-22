@@ -117,4 +117,5 @@ desktop demonstration. The scored split is 40 cases, 48 turns: at most 288 calls
 calls and 2 hours.
 
 **Disclosed tuning.** One general two-part example was added to the interpretation prompt after development case d02.
-No scored case has been read by the developer or run.
+A rule refusing requests that begin by asking for writing or explanation was added after development case d08, where the
+pipeline released an unrelated value for such a request. No scored case has been read by the developer or run.

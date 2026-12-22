@@ -361,3 +361,25 @@ def test_a_field_name_the_question_never_mentions_is_still_rejected():
         condition=condition,
     )
     assert result["outcome"] == "unsupported" and "Di" not in result["text"]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Draft a thank-you note that mentions the region.",
+        "Please write an email about the budget.",
+        "Could you compose a short poem about the workers?",
+        "Can you explain the region setting to me?",
+    ],
+)
+def test_a_request_to_write_something_is_refused_whatever_the_model_picked(question):
+    result = run(question, show=["app.txt#/region"])
+    assert result["outcome"] == "unsupported" and result["fields"] == []
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["What did I write down as the region?", "Which region? I need it to draft the form."],
+)
+def test_a_question_that_merely_mentions_writing_is_still_answered(question):
+    assert run(question, show=["app.txt#/region"])["outcome"] != "unsupported"
