@@ -14,6 +14,7 @@ from typing import Any
 
 import httpx
 
+from . import project_inspection as projects
 from .config import Settings
 from .contracts import BrokerError
 from .file_answers import (
@@ -84,7 +85,8 @@ class QuestionRunner:
 
     async def sweep(self) -> None:
         """Delete read state a crash left behind, only while no gateway can be using it."""
-        if not self.settings.local_file_answers_enabled or self.ordinary_gateway:
+        # Also when the feature has since been switched off: the leftovers hold file text.
+        if self.ordinary_gateway or not any(self.settings.data_dir.glob("gw-*")):
             return
         if await loopback_port_open(8642):
             return
@@ -164,7 +166,12 @@ class QuestionRunner:
         context = self._context(request)
         root = self.settings.workspace_root
         assert root is not None
+        scope = projects.identity(root)
         paths = await asyncio.to_thread(resolve_files, root, request.file_ids)
+        # The folder can be switched while it is being listed; the ticks belong to the old one.
+        self._require()
+        if self.settings.workspace_root != root or projects.identity(root) != scope:
+            raise BrokerError("read_scope", "The project folder changed. Select again.", 403)
         if engine.active:  # something else started while the folder was listed
             raise BrokerError("busy", "One conversation can run at a time; stop it first.", 429)
         fence = QuestionFence(
@@ -226,4 +233,5 @@ class QuestionRunner:
 
     async def close(self) -> None:
         if self._running:
-            await asyncio.wait(list(self._running), timeout=15)
+            # Longer than a gateway stop can take, so shutdown does not leave read state.
+            await asyncio.wait(list(self._running), timeout=45)

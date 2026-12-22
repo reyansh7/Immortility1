@@ -44,6 +44,10 @@ class FakeSupervisor:
         self.run_home.mkdir()
         self.runtime_ready, self.state, self.gateway = True, "ready", object()
 
+    def _sweep_run_states(self):
+        for left in self.settings.data_dir.glob("gw-*"):
+            left.rmdir()
+
     def session(self):
         runtime = GatewayRuntime(self.gateway)
         runtime.supervisor = self
@@ -319,3 +323,44 @@ async def test_it_refuses_while_the_ordinary_gateway_is_on(tmp_path, stack):
     stack.engine.questions.ordinary_gateway = True
     assert (await stack.post("one")).status_code == 409
     assert not FakeSupervisor.made
+
+
+async def test_a_folder_switched_while_the_files_are_listed_reads_nothing(
+    stack, monkeypatch, tmp_path
+):
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    (other / "app.txt").write_bytes(b"workers=99\n")
+    ids = await stack.ids("app.txt")
+    real = file_run.resolve_files
+
+    def switch(root, chosen):
+        found = real(root, chosen)
+        stack.engine.settings.workspace_root = other
+        return found
+
+    monkeypatch.setattr(file_run, "resolve_files", switch)
+    body = dict(session_id=stack.session, request_id="one", question="q?", file_ids=ids)
+    assert (await stack.client.post("/v1/tasks", json=body)).status_code == 403
+    assert not FakeSupervisor.made and not stack.store.tasks(stack.session)
+
+
+async def test_leftover_read_state_is_removed_even_after_the_feature_is_switched_off(
+    stack, monkeypatch
+):
+    async def closed(port):
+        return False
+
+    monkeypatch.setattr(file_run, "loopback_port_open", closed)
+    left = stack.engine.settings.data_dir / "gw-deadbeef"
+    left.mkdir()
+    stack.engine.settings.local_file_answers_enabled = False
+    await stack.engine.questions.sweep()
+    assert not left.exists()
+
+
+async def test_an_answer_read_from_files_cannot_be_spoken(stack):
+    task = await stack.ask("one")
+    reply = await stack.client.post(f"/v1/voice/speak/{task['task_id']}", json={})
+    assert reply.status_code >= 400 and reply.json()["error"]["code"] == "tts_no_response"
+    assert "not read aloud" in reply.json()["error"]["message"]

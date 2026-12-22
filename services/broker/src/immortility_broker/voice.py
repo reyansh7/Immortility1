@@ -962,6 +962,9 @@ class VoiceService:
             raise BrokerError(
                 "tts_no_response", "Only completed assistant responses can be spoken."
             )
+        if (task.get("result") or {}).get("finalization") == "broker-verified-read":
+            # Speech drops the label and may use a voice worker that keeps what it says.
+            raise BrokerError("tts_no_response", "Answers read from files are not read aloud.")
         if options.voice not in {"friend", "reference"} and not ready(self.models):
             raise BrokerError("voice_setup", "Download local speech models first.")
         if options.voice == "friend" and options.clone_consent:

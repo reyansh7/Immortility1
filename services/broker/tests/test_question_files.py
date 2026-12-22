@@ -1,5 +1,6 @@
 """Choosing files for a question, and the local interpretation call."""
 
+import asyncio
 import json
 
 import httpx
@@ -168,3 +169,52 @@ def test_listing_stops_walking_a_huge_folder(tmp_path, monkeypatch):
         "d01/a.txt",
         "d02/a.txt",
     ]
+
+
+def test_listing_gives_up_on_a_folder_that_takes_too_long(tmp_path, monkeypatch):
+    (tmp_path / "a.txt").write_text("k=v")
+    monkeypatch.setattr(file_answers, "WALK_SECONDS", -1.0)
+    assert list_files(tmp_path) == []
+
+
+def test_listing_leaves_out_more_files_that_usually_hold_secrets(tmp_path):
+    for name in (
+        "id_rsa.txt",
+        "id_ed25519.txt",
+        "auth.json",
+        "service-account.json",
+        "recovery-codes.txt",
+        "cookies.json",
+        "author.json",
+    ):
+        (tmp_path / name).write_text("{}")
+    assert [item["name"] for item in list_files(tmp_path)] == ["author.json"]
+
+
+async def reply_to(handler):
+    settings = Settings(_env_file=None, local_model_key="ollama-loopback")
+    offer = ModelOffer(route_id="local/m", provider="local", model_id="m", context_tokens=4096)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        return await ask_local(client, settings, offer, [{"role": "user", "content": "q"}])
+
+
+async def test_an_oversized_model_reply_is_refused():
+    async def handler(request):
+        choice = {"message": {"content": "{}"}, "finish_reason": "stop"}
+        return httpx.Response(200, json={"choices": [choice], "padding": "x" * 2_000_000})
+
+    with pytest.raises(BrokerError) as error:
+        await reply_to(handler)
+    assert error.value.code == "plan_invalid"
+
+
+async def test_a_model_that_never_finishes_is_given_up_on(monkeypatch):
+    monkeypatch.setattr(file_answers, "MODEL_SECONDS", 0.05)
+
+    async def handler(request):
+        await asyncio.sleep(5)
+        return httpx.Response(200)
+
+    with pytest.raises(BrokerError) as error:
+        await reply_to(handler)
+    assert error.value.code == "plan_invalid"

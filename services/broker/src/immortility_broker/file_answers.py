@@ -7,10 +7,12 @@ answer is computed from the observed contents (see question.py).
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
 import re
+import time
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Any
@@ -32,11 +34,18 @@ MAX_WALKED = 5000  # folder entries looked at before the listing stops
 MAX_DEPTH = 4
 MAX_BYTES = 8000
 MAX_PLAN_TOKENS = 300
+WALK_SECONDS = 3.0
+MODEL_SECONDS = 120.0  # a first call also loads the model
+MAX_REPLY_BYTES = 1_000_000
 # The reviewed local model. A retagged or remote model on the same port is refused.
 MODEL_DIGEST = "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6"
 _NAME = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 # Files whose purpose is to hold secrets are not offered, whatever their format.
-_SECRET = re.compile(r"secret|credential|passw|token|api[_-]?key|private", re.IGNORECASE)
+_SECRET = re.compile(
+    r"secret|credential|passw|token|api[_-]?key|private|^id_(rsa|dsa|ecdsa|ed25519)"
+    r"|^auth\.|oauth|service[_-]?account|recovery|cookie|kubeconfig",
+    re.IGNORECASE,
+)
 
 
 class QuestionRequest(BaseModel):
@@ -66,7 +75,10 @@ def list_files(root: Path) -> list[dict[str, str]]:
     scope = projects.identity(checked)
     found: list[str] = []
     walked = 0
+    deadline = time.monotonic() + WALK_SECONDS
     for current, folders, names in os.walk(checked, followlinks=False):
+        if time.monotonic() > deadline:
+            break
         here = Path(current)
         depth = len(here.relative_to(checked).parts)
         folders[:] = sorted(
@@ -201,6 +213,22 @@ class QuestionFence(EvidenceFence):
         self.outcome, self.proposal = self.result["outcome"], self.result["text"]
 
 
+async def _bounded(client: httpx.AsyncClient, request: httpx.Request, seconds: float) -> Any:
+    """A JSON reply with a limit on its size and on the whole exchange, not just each read."""
+    async with asyncio.timeout(seconds):
+        response = await client.send(request, stream=True)
+        try:
+            response.raise_for_status()
+            body = bytearray()
+            async for chunk in response.aiter_bytes():
+                body += chunk
+                if len(body) > MAX_REPLY_BYTES:
+                    raise ValueError("reply too large")
+        finally:
+            await response.aclose()
+    return json.loads(body)
+
+
 async def verify_local_model(client: httpx.AsyncClient, settings: Settings) -> None:
     refused = BrokerError(
         "read_scope",
@@ -210,11 +238,10 @@ async def verify_local_model(client: httpx.AsyncClient, settings: Settings) -> N
     base = PROVIDERS["local"].base_url.removesuffix("/v1")
     name = settings.local_model_id
     try:
-        response = await client.get(f"{base}/api/tags", timeout=10)
-        response.raise_for_status()
-        served = [m for m in response.json()["models"] if m["name"] in (name, f"{name}:latest")]
+        body = await _bounded(client, client.build_request("GET", f"{base}/api/tags"), 10)
+        served = [m for m in body["models"] if m["name"] in (name, f"{name}:latest")]
         matches = [m for m in served if m["digest"] == MODEL_DIGEST]
-    except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+    except (httpx.HTTPError, TimeoutError, ValueError, KeyError, TypeError) as error:
         raise refused from error
     if not served or len(matches) != len(served):
         raise refused
@@ -249,14 +276,12 @@ async def ask_local(
         constrained=True,
     )
     try:
-        response = await client.send(request)
-        response.raise_for_status()
-        body = response.json()
+        body = await _bounded(client, request, MODEL_SECONDS)
         choice = body["choices"][0]
         text = choice["message"]["content"]
         if choice.get("finish_reason") != "stop" or not isinstance(text, str):
             raise failed
         usage = body.get("usage")
         return text, usage if isinstance(usage, dict) else {}
-    except (httpx.HTTPError, json.JSONDecodeError, KeyError, IndexError, TypeError) as error:
+    except (httpx.HTTPError, TimeoutError, ValueError, KeyError, IndexError, TypeError) as error:
         raise failed from error
