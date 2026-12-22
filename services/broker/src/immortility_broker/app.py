@@ -78,6 +78,7 @@ from .routing import Plan, classify, wants_edit
 from .ledger import (
     billing_view,
     estimate_input_tokens,
+    local_input_bytes,
     local_input_reservation,
     fit_prompt,
     local_billing,
@@ -4198,7 +4199,10 @@ def create_app(
                     403,
                 )
         if available < 128:
-            payload["messages"] = fit_prompt(payload["messages"], payload.get("tools") or [], 1200)
+            floor_bytes = max(1200, (engine.token_cap - used - 128) * 4)
+            payload["messages"] = fit_prompt(
+                payload["messages"], payload.get("tools") or [], floor_bytes
+            )
             components = prompt_byte_components(payload)
             input_tokens = estimate_input_tokens(components)
             available = max(128, engine.token_cap - used - input_tokens)
@@ -4209,12 +4213,34 @@ def create_app(
             # Ollama renders the model's own chat/tool template around the prompt; the
             # byte estimate under-counts it (measured +84..+113 tokens, D17). Reserve more
             # rather than loosen the overrun check, and stay inside num_ctx.
-            nonlocal input_tokens, local_reserved
+            nonlocal components, input_tokens, local_reserved
             if local_reserved:
                 return
             local_reserved = True
             input_tokens = local_input_reservation(components)
-            room = min(LOCAL_CONTEXT_TOKENS, engine.token_cap - used) - input_tokens
+            window = min(LOCAL_CONTEXT_TOKENS, engine.token_cap - used)
+            reply = min(payload["max_tokens"], 500)
+            # A verified read is never trimmed: its answer is checked against the whole result.
+            if engine.read_fence is None and window - input_tokens < reply:
+                # System text is cut only when not even a minimal reply fits beside it.
+                for wanted in (reply, 256, 64):
+                    limit = local_input_bytes(window - wanted, components["tool_schema_bytes"])
+                    try:
+                        fitted = fit_prompt(
+                            payload["messages"],
+                            payload.get("tools") or [],
+                            limit,
+                            trim_system=wanted == 64,
+                        )
+                    except BrokerError:
+                        if wanted == 64:
+                            raise
+                        continue
+                    payload["messages"] = fitted
+                    break
+                components = prompt_byte_components(payload)
+                input_tokens = local_input_reservation(components)
+            room = window - input_tokens
             if room < 64:
                 raise BrokerError("context_limit", "Insufficient local context for a reply.", 413)
             payload["max_tokens"] = min(payload["max_tokens"], room)

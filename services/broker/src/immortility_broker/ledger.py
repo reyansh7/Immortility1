@@ -382,56 +382,80 @@ def local_input_reservation(components: dict[str, int]) -> int:
     )
 
 
+def local_input_bytes(tokens: int, tool_schema_bytes: int) -> int:
+    """The largest prompt, in bytes, whose local_input_reservation stays within `tokens`."""
+    return max(0, (tokens - 256 - tool_schema_bytes // 4) * 8 // 3)
+
+
 def fit_prompt(
-    messages: list[dict[str, Any]], tools: list[Any], max_input_bytes: int
+    messages: list[dict[str, Any]],
+    tools: list[Any],
+    max_input_bytes: int,
+    *,
+    trim_system: bool = True,
 ) -> list[dict[str, Any]]:
-    """Drop old turns until a prompt fits. The latest message is kept."""
+    """Make a prompt fit without ever dropping the system prompt or the current question.
+
+    In order: older turns, older tool exchanges of this turn, tool text, system text.
+    With trim_system off, a prompt that only shorter system text would fit is refused.
+    """
     kept = [dict(message) for message in messages]
 
     def estimate(items: list[dict[str, Any]]) -> int:
         return sum(prompt_byte_components({"messages": items, "tools": tools}).values())
 
-    while estimate(kept) > max_input_bytes and _droppable(kept):
-        kept = _drop_oldest_turn(kept)
     while estimate(kept) > max_input_bytes:
-        shrunk = False
-        for message in kept:
-            if message.get("role") != "system":
-                continue
-            content = message.get("content") or ""
-            if len(content) <= 900:
-                continue
-            message["content"] = content[: max(400, len(content) // 2)]
-            shrunk = True
+        unit = _oldest_droppable(kept)
+        if unit is None:
             break
-        if shrunk:
-            continue
-        last = kept[-1]
-        content = last.get("content") or ""
-        if last["role"] == "user":
+        del kept[unit]
+    current = _current_question(kept)
+    for message in kept[current + 1 :] if current is not None else kept[-1:]:
+        excess = estimate(kept) - max_input_bytes
+        content = message.get("content")
+        if excess <= 0:
+            break
+        if message.get("role") in {"tool", "assistant"} and isinstance(content, str):
+            if len(content) > 240:
+                message["content"] = content[-max(240, len(content) - excess) :]
+    while trim_system and estimate(kept) > max_input_bytes:
+        for message in kept:
+            content = message.get("content") or ""
+            if message.get("role") == "system" and len(content) > 900:
+                message["content"] = content[: max(400, len(content) // 2)]
+                break
+        else:
+            break
+    if not trim_system and estimate(kept) > max_input_bytes:
+        raise BrokerError("context_limit", "The prompt does not fit without cutting it.", 413)
+    if current is not None and estimate(kept) > max_input_bytes:
+        required = [m for i, m in enumerate(kept) if i == current or m.get("role") == "system"]
+        if (
+            current == len(kept) - 1
+            or sum(prompt_byte_components({"messages": required}).values()) > max_input_bytes
+        ):
             raise BrokerError(
                 "context_limit", "Current message is too long. Split it into smaller parts.", 413
             )
-        if isinstance(content, str) and len(content) > 240:
-            last["content"] = content[-240:]
-            continue
-        break
     return kept
 
 
-def _droppable(messages: list[dict[str, Any]]) -> bool:
-    return any(message.get("role") != "system" for message in messages[:-1])
+def _current_question(messages: list[dict[str, Any]]) -> int | None:
+    return next(
+        (i for i in reversed(range(len(messages))) if messages[i].get("role") == "user"), None
+    )
 
 
-def _drop_oldest_turn(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    start = next(index for index, message in enumerate(messages) if message.get("role") != "system")
-    if start >= len(messages) - 1:
-        return messages
-    end = start + 1
-    if messages[start].get("role") == "assistant" and messages[start].get("tool_calls"):
-        while end < len(messages) - 1 and messages[end].get("role") == "tool":
+def _oldest_droppable(messages: list[dict[str, Any]]) -> slice | None:
+    """One message, or one tool request together with its results. Never the question,
+    the system prompt, or the newest exchange."""
+    current = _current_question(messages)
+    for start, message in enumerate(messages[:-1]):
+        if message.get("role") == "system" or start == current:
+            continue
+        end = start + 1
+        while end < len(messages) and messages[end].get("role") == "tool":
             end += 1
-    elif messages[start].get("role") == "tool":
-        while end < len(messages) - 1 and messages[end].get("role") == "tool":
-            end += 1
-    return messages[:start] + messages[end:]
+        if end < len(messages):
+            return slice(start, end)
+    return None
