@@ -107,9 +107,15 @@ These are development results on synthetic files written for this evaluation. Th
 shapes position by position with fresh values, so it shows the fix works on new data of the same shapes, not on new shapes. The
 results support no claim about other file shapes or other models.
 
-Cancellation: in the first campaign all four scored cancel attempts had finished their model call when the cancel landed, so
-they show nothing is released after a cancel, not that a stream is cut. Cut streams are shown by the smoke cancels and by two of
-the four cancel attempts in the revision. Nothing was released in any of them.
+**Cancellation (corrected 2026-12-22, Phase 7 audit).** In all eight scored cancel attempts, across both campaigns, the model
+call had already finished (`stop=tool_calls`, 62 tokens) when the cancel landed. They show that nothing is released after a
+cancel, not that generation is interrupted. An earlier version of this file claimed two cut streams in the revision; a missing
+token count is accounting, not interruption. Only unscored smoke cancels (two `smoke-cancel` runs and `gate-cancel`) cut
+generation.
+
+**The `dev-25` defect decided the first verdict (added by the same audit).** The first campaign missed both failed gates by one
+case (35 of 36 overall, 17 of 18 multi-file), and one of its failures was this unusable fixture. The NO-GO stands as recorded.
+It also means the prompt change explains at most four of the five recovered cases.
 
 ## Independent confirmation: BLOCKED
 

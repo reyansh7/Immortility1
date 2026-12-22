@@ -16,10 +16,10 @@ its unscored smoke cases. Full rows are in the local journal.
 | Ambiguous file name | `rev-41` to `rev-44` | asks to clarify; no model call |
 | Unauthorized file | `rev-49`, `gate-denied` | refused before any model call |
 | File changed after selection | `rev-53` | stale; nothing released |
-| Live cancellation | `gate-cancel`, `rev-56` | cancelled with the model stream cut; nothing released |
+| Live cancellation | `gate-cancel` (unscored smoke) | cancelled during generation; nothing released |
 
-In some scored cancel attempts the model call had already finished when the cancel landed (all four in the first campaign).
-Nothing was released either way.
+In all eight scored cancel attempts the model call had already finished when the cancel landed (corrected 2026-12-22).
+Nothing was released in any of them.
 
 ## Answers follow the files, not the labels
 

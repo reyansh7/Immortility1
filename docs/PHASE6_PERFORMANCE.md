@@ -9,7 +9,7 @@ context. One GPU campaign at a time.
 | Setup, cold gateway start: median / p95 | 8.7 / 9.7 s | 8.6 / 8.7 s |
 | Model calls per arm | 92 | 93-94 |
 | Prompt / completion tokens per arm | about 119,800 / 5,100-5,300 | about 121,600-123,200 / 5,300-5,400 |
-| Calls with unknown usage | 0 | 1 per arm (the cancelled stream) |
+| Calls with unknown usage | 0 | 1 per arm (a cancel attempt whose usage was not recorded) |
 
 A verified answer costs about 9 s of setup plus 6 s of work. The setup is the isolated single-task gateway: each read starts
 Hermes afresh. Extraction adds no model call over the native answer.

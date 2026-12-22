@@ -33,7 +33,7 @@ Security plugin was not run.
 | Medium | Hermes kept file text and withheld model output in its shared home | per-run home, deleted with the gateway (`48e8d28`) |
 | Medium | a local route was trusted by name alone | reviewed default model id required (`48e8d28`); identity check still open, see below |
 | Low | refusals made before the fence did not fail the task | any refused authorized tool call ends the read (`48e8d28`, `6cd0241`) |
-| Medium | a crashed read's state was swept only by another isolated start | every gateway start sweeps (`6cd0241`) |
+| Medium | a crashed read's state was swept only by another isolated start | every gateway start that passes its pre-checks sweeps (`6cd0241`); see the Phase 7 review |
 | Medium | state that could not be deleted could be reported removed | the report counts every leftover (`6cd0241`) |
 | Low | failed or cancelled start left the child and its state | teardown runs on every exit (`6cd0241`) |
 | Low | a reap timeout skipped deletion | deletion runs regardless (`6cd0241`) |
