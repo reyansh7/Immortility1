@@ -23,6 +23,7 @@ AUTH = {"Authorization": f"Bearer {TOKEN}"}
         "Add a prefix the user can see",
         "What is a repository?",
         "How do I apply the chain rule here?",
+        "What is an open source license?",
     ],
 )
 def test_ordinary_words_do_not_start_specialists_or_edits(content):

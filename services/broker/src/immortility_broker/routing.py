@@ -25,7 +25,7 @@ _CODE = re.compile(
     r"|\bapply\s+(?:the|this|that)\s+(?:\w+\s+){0,2}(?:changes?|patch|fix(?:es)?|edits?|diff)\b"
 )
 _RESEARCH = re.compile(
-    r"\b(?:compar(?:e|es|ed|ing)|sources?|cit(?:e|es|ed|ing)|documentation"
+    r"\b(?:compar(?:e|es|ed|ing)|sources|cit(?:e|es|ed|ing)|documentation"
     r"|research(?:es|ed|ing|er)?)\b"
 )
 _REVIEW = re.compile(r"\b(?:review(?:s|ed|ing|er)?|verify)\b")
