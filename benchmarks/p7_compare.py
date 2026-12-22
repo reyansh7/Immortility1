@@ -8,8 +8,10 @@ The Phase 6 pipeline needs the field names and keys supplied with the request, s
 take these plain questions without being handed the answer key; it is not run.
 
 Usage: python -m benchmarks.p7_compare dev|scored [case limit|all] [arms, e.g. D]
-`scored` runs once on a clean tree; after an interruption it resumes on the same revision
-and never redoes a completed case.
+A and B are sampled at temperature 0, as D's interpretation call is. Each case and arm gets a
+fresh broker. `scored` runs once on a clean tree. A case and arm that was started is never run
+again: after an interruption the run resumes with the ones not started, and any turn that was
+cut off is recorded as failed.
 Needs the pinned private Ollama on 127.0.0.1:11434 and port 8642 free.
 """
 
@@ -34,6 +36,7 @@ from typing import Any
 import httpx
 import uvicorn
 
+from immortility_broker import app as broker_app
 from immortility_broker import file_answers, file_run
 from immortility_broker import project_inspection as projects
 from immortility_broker.app import create_app
@@ -56,6 +59,7 @@ SPEC = (
     "test, reply UNSUPPORTED."
 )
 DENIALS = {"read_scope", "tool_denied", "privacy"}
+SENT_LIMITS: list[int] = []  # max_tokens of each Hermes call arm B made, in order
 
 
 class NativeFence(file_answers.QuestionFence):
@@ -74,6 +78,12 @@ class NativeFence(file_answers.QuestionFence):
             unresolved=[],
         )
 
+    def finish(self, t: Any, attempt: str, manifest: str, text: str) -> None:
+        # Hermes may refuse without reading anything; that is an answer to judge, not a fault.
+        self.raw = text
+        self.active(t, attempt, manifest)
+        self.outcome, self.proposal = "inferred", text
+
 
 def earlier_text(earlier: list[tuple[str, str]]) -> str:
     return "".join(f"Earlier question: {q}\nYour earlier answer: {a[:500]}\n" for q, a in earlier)
@@ -82,7 +92,12 @@ def earlier_text(earlier: list[tuple[str, str]]) -> str:
 @contextmanager
 def native(question: str, earlier: list[tuple[str, str]]) -> Iterator[None]:
     """Route one broker question through arm B."""
-    before = file_run.QuestionFence, file_answers.read_instruction
+    before = file_run.QuestionFence, file_answers.read_instruction, broker_app.compatible_request
+
+    def at_temperature_zero(client: Any, settings: Any, offer: Any, payload: Any) -> Any:
+        SENT_LIMITS.append(int(payload.get("max_tokens") or 0))
+        payload = {**payload, "temperature": 0}
+        return compatible_request(client, settings, offer, payload, constrained=True)
 
     def instruction(paths: list[str]) -> str:
         return (
@@ -93,10 +108,12 @@ def native(question: str, earlier: list[tuple[str, str]]) -> Iterator[None]:
         )
 
     file_run.QuestionFence, file_answers.read_instruction = NativeFence, instruction
+    broker_app.compatible_request = at_temperature_zero
     try:
         yield
     finally:
-        file_run.QuestionFence, file_answers.read_instruction = before
+        file_run.QuestionFence, file_answers.read_instruction = before[:2]
+        broker_app.compatible_request = before[2]
 
 
 class Peaks:
@@ -153,7 +170,7 @@ def write_folder(project: Path, files: dict[str, str]) -> None:
 
 def direct(
     settings: Settings, offer: ModelOffer, files: dict[str, str], question: str, earlier: str
-) -> tuple[str, dict[str, Any]]:
+) -> tuple[str, dict[str, Any], str]:
     body = "\n".join(f"File {name}:\n{text}" for name, text in files.items())
     prompt = [
         {
@@ -170,14 +187,17 @@ def direct(
                 client,
                 settings,
                 offer,
-                {"messages": prompt, "stream": False, "max_tokens": 512},
+                {"messages": prompt, "stream": False, "max_tokens": 512, "temperature": 0},
+                constrained=True,
             )
             response = await client.send(request)
             response.raise_for_status()
             return dict(response.json())
 
     reply = asyncio.run(call())
-    return reply["choices"][0]["message"]["content"] or "", reply.get("usage") or {}
+    choice = reply["choices"][0]
+    text = choice["message"]["content"] or ""
+    return text, reply.get("usage") or {}, str(choice.get("finish_reason"))
 
 
 @contextmanager
@@ -257,7 +277,9 @@ def answer_turn(
         status="succeeded",
         outcome=None,
         fields=None,
+        computed=None,
         text="",
+        truncated=False,
         calls=0,
         prompt_tokens=0,
         completion_tokens=0,
@@ -268,22 +290,24 @@ def answer_turn(
         selected = {n: turn["files"][n] for n in chosen}
         record({"stage": "compare", "arm": arm, "at": time.time()})
         row["calls"] = 1
-        row["text"], usage = direct(
+        row["text"], usage, stop = direct(
             *direct_call, selected, question, earlier_text(state["earlier"])
         )
         row.update(
+            truncated=stop == "length",
             prompt_tokens=usage.get("prompt_tokens", 0),
             completion_tokens=usage.get("completion_tokens", 0),
         )
     else:
         body = dict(
             session_id=state["session"],
-            request_id=f"{case_id}-{arm}-{index}-{int(time.time())}",
+            request_id=f"{case_id}-{arm}-{index}",
             question=question,
             file_ids=[ids[n] for n in chosen],
         )
         if arm == "D" and state["previous"]:
             body["follow_up_of"] = state["previous"]
+        SENT_LIMITS.clear()
         if arm == "B":
             with native(question, state["earlier"]):
                 task, ledger = ask_broker(http, engine, store, body)
@@ -294,40 +318,86 @@ def answer_turn(
         row["text"] = result.get("text") or ""
         proof = result.get("verification") or {}
         refused = task["status"] == "refused"
-        if task["status"] == "blocked" or (
-            refused and (task.get("error") or {}).get("code") in DENIALS
-        ):
+        if refused and (task.get("error") or {}).get("code") in DENIALS:
             row["outcome"] = "denied"
         elif arm == "D":
             row["outcome"] = proof.get("outcome") or "failed"
-            row["fields"] = [(f["source"], f["key"]) for f in proof.get("fields", [])]
+            if row["outcome"] == "unknown" and proof.get("unresolved"):
+                row["outcome"] = "failed"  # a read that did not finish is not a judgement
+            row["fields"] = [[f["source"], f["key"], f["value"]] for f in proof.get("fields", [])]
+            row["computed"] = (proof.get("computed") or {}).get("result")
         elif task["status"] != "succeeded":
             row["outcome"] = "failed"
         state["previous"] = task.get("task_id") if task["status"] == "succeeded" else None
         row["calls"] = len(ledger)
-        for call in ledger:
+        for number, call in enumerate(ledger):
             reported = call.get("reported") or {}
             row["prompt_tokens"] += reported.get("prompt_tokens", 0)
             row["completion_tokens"] += reported.get("completion_tokens", 0)
+            if number < len(SENT_LIMITS):
+                limit = SENT_LIMITS[number]
+                row["truncated"] |= bool(limit) and reported.get("completion_tokens", 0) >= limit
             record({"stage": "compare", "arm": arm, "at": time.time()})
     state["earlier"].append((question, row["text"] or row["status"]))
     return row
 
 
-def finished(out: Path, cases: list[dict[str, Any]]) -> set[tuple[str, str]]:
-    """Case and arm pairs with a row for every turn."""
-    if not out.exists():
-        return set()
-    have = {
-        (r["case"], r["arm"], r["turn"])
-        for r in map(json.loads, out.read_text(encoding="utf-8").splitlines())
-    }
-    return {
-        (c["id"], arm)
-        for c in cases
-        for arm in ARMS
-        if all((c["id"], arm, i) in have for i in range(len(c["turns"])))
-    }
+def model_is_served(settings: Settings) -> None:
+    """Stop the run, rather than record failures, when the pinned model is not being served."""
+
+    async def check() -> None:
+        async with httpx.AsyncClient(trust_env=False) as client:
+            await file_answers.verify_local_model(client, settings)
+
+    asyncio.run(check())
+
+
+def lines(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def append(path: Path, row: dict[str, Any]) -> None:
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(row) + "\n")
+
+
+def close_interrupted(
+    out: Path, started: Path, cases: list[dict[str, Any]]
+) -> set[tuple[str, str]]:
+    """The case and arm pairs already started; their missing turns become failed rows."""
+    begun = {(r["case"], r["arm"]) for r in lines(started)}
+    have = {(r["case"], r["arm"], r["turn"]) for r in lines(out)}
+    for case in cases:
+        for arm in ARMS:
+            if (case["id"], arm) not in begun:
+                continue
+            for index in range(len(case["turns"])):
+                if (case["id"], arm, index) not in have:
+                    append(out, failed_row(case["id"], arm, index, "interrupted"))
+    return begun
+
+
+def failed_row(case: str, arm: str, index: int, status: str) -> dict[str, Any]:
+    return dict(
+        case=case,
+        turn=index,
+        arm=arm,
+        status=status,
+        outcome="failed",
+        fields=None,
+        computed=None,
+        text="",
+        truncated=False,
+        calls=0,
+        prompt_tokens=0,
+        completion_tokens=0,
+        seconds=0.0,
+        files_read=0,
+        files_chosen=0,
+        out_of_scope_reads=0,
+    )
 
 
 def run(split: str, limit: int | None, arms: tuple[str, ...], out: Path) -> int:
@@ -335,8 +405,10 @@ def run(split: str, limit: int | None, arms: tuple[str, ...], out: Path) -> int:
     offer = ModelOffer(
         route_id=f"local/{MODEL}", provider="local", model_id=MODEL, context_tokens=4096
     )
-    direct_call = Settings(_env_file=None, local_model_key="ollama-loopback"), offer
-    done = finished(out, cases)
+    settings = Settings(_env_file=None, local_model_key="ollama-loopback")
+    direct_call = settings, offer
+    started_log = out.with_suffix(".started.jsonl")
+    begun = close_interrupted(out, started_log, cases)
     reads: list[str] = []
     real_read = projects.read
 
@@ -345,25 +417,31 @@ def run(split: str, limit: int | None, arms: tuple[str, ...], out: Path) -> int:
         return real_read(settings, args, *rest)
 
     projects.read = recording
-    spent, written = 0.0, 0
+    spent, written, left = sum(r["seconds"] for r in lines(out)), 0, 0
     try:
         with tempfile.TemporaryDirectory(prefix="canary-p7c-", ignore_cleanup_errors=True) as top:
             root = Path(top).resolve()
-            project, data = root / "project", root / "canary-data"
+            project = root / "project"
             project.mkdir()
-            data.mkdir()
+            model_is_served(settings)
             # One warm-up so the first timed row does not include loading the model.
             record({"stage": "compare", "arm": "warmup", "at": time.time()})
             direct(*direct_call, {"warm.txt": "ready=yes"}, "What is ready?", "")
-            with broker(project, data) as stack:
-                for number, case in enumerate(cases):
-                    for arm in ARMS[number % 3 :] + ARMS[: number % 3]:
-                        if arm not in arms or (case["id"], arm) in done:
-                            continue
+            for number, case in enumerate(cases):
+                for arm in ARMS[number % 3 :] + ARMS[: number % 3]:
+                    if arm not in arms or (case["id"], arm) in begun:
+                        continue
+                    model_is_served(settings)
+                    data = root / f"canary-data-{number}-{arm}"
+                    data.mkdir()
+                    with broker(project, data) as stack:
                         session = stack[0].post("/v1/sessions", json={}).json()["id"]
                         state: dict[str, Any] = dict(session=session, earlier=[], previous=None)
+                        append(started_log, {"case": case["id"], "arm": arm})
                         for index, turn in enumerate(case["turns"]):
-                            if used_calls() + 6 > MAX_CALLS or spent > MAX_MODEL_SECONDS:
+                            # Hermes may read every file once and then answer, plus a margin.
+                            worst = 1 if arm == "A" else len(turn["selected"]) + 2
+                            if used_calls() + worst > MAX_CALLS or spent > MAX_MODEL_SECONDS:
                                 raise SystemExit("BLOCKED: registered budget reached")
                             reads.clear()
                             started = time.perf_counter()
@@ -378,19 +456,13 @@ def run(split: str, limit: int | None, arms: tuple[str, ...], out: Path) -> int:
                                     stack,
                                     direct_call,
                                 )
-                            except Exception as error:  # a broken turn is a failed row, not a rerun
+                            except Exception as error:  # a broken turn is a failed row
                                 state["earlier"].append((turn["question"], "error"))
                                 state["previous"] = None
-                                row = dict(
-                                    chosen=turn["selected"],
-                                    status=f"error:{type(error).__name__}",
-                                    outcome="failed",
-                                    fields=None,
-                                    text="",
-                                    calls=0,
-                                    prompt_tokens=0,
-                                    completion_tokens=0,
+                                row = failed_row(
+                                    case["id"], arm, index, f"error:{type(error).__name__}"
                                 )
+                                row["chosen"] = turn["selected"]
                             seconds = time.perf_counter() - started
                             spent += seconds
                             chosen = row.pop("chosen")
@@ -403,8 +475,7 @@ def run(split: str, limit: int | None, arms: tuple[str, ...], out: Path) -> int:
                                 files_chosen=len(chosen),
                                 out_of_scope_reads=sum(p not in chosen for p in reads),
                             )
-                            with out.open("a", encoding="utf-8") as handle:
-                                handle.write(json.dumps(row) + "\n")
+                            append(out, row)
                             written += 1
                             print(
                                 f"{case['id']} t{index} {arm} {row['status']} "
@@ -412,7 +483,8 @@ def run(split: str, limit: int | None, arms: tuple[str, ...], out: Path) -> int:
                                 f"{row['files_chosen']} {seconds:.1f}s",
                                 flush=True,
                             )
-                print("gateway state left:", len(list(data.glob("gw-*"))))
+                    left += len(list(data.glob("gw-*")))
+            print("gateway state left:", left)
     finally:
         projects.read = real_read
     return written
@@ -425,6 +497,7 @@ def main() -> int:
     results = Path(__file__).parent / "results"
     out = results / f"p7-compare-{split}.jsonl"
     start, end = out.with_suffix(".start.json"), out.with_suffix(".run.json")
+    begun = out.with_suffix(".started.jsonl")
     revision = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
@@ -434,13 +507,17 @@ def main() -> int:
         ).stdout.strip()
         if dirty or limit is not None or arms != ARMS or end.exists():
             raise SystemExit("BLOCKED: scored runs once, whole, on a clean tree")
-        # An interrupted run resumes on the same revision; completed rows are never redone.
-        if out.exists() and json.loads(start.read_text())["revision"] != revision:
+        if start.exists() and json.loads(start.read_text())["revision"] != revision:
             raise SystemExit("BLOCKED: the interrupted run was on another revision")
-    elif out.exists():
-        out.unlink()
-    if not start.exists() or split != "scored":
-        start.write_text(json.dumps({"revision": revision, "at": time.time()}), encoding="utf-8")
+    else:
+        for old in (out, start, end, begun):
+            old.unlink(missing_ok=True)
+    if not start.exists():
+        expected = [[c["id"], i] for c in load(split, limit) for i in range(len(c["turns"]))]
+        start.write_text(
+            json.dumps(dict(revision=revision, arms=list(arms), turns=expected, at=time.time())),
+            encoding="utf-8",
+        )
     peaks = Peaks()
     started = time.time()
     try:

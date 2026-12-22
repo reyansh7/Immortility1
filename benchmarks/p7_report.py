@@ -29,6 +29,17 @@ def first_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(kept.values())
 
 
+def missing_rows(expected: dict[str, Any], rows: list[dict[str, Any]]) -> list[tuple]:
+    """Turns the run was meant to produce and did not."""
+    have = {(r["case"], r["turn"], r["arm"]) for r in rows}
+    return [
+        (case, turn, arm)
+        for case, turn in expected["turns"]
+        for arm in expected["arms"]
+        if (case, turn, arm) not in have
+    ]
+
+
 def percentile_95(values: list[float]) -> float:
     ordered = sorted(values)
     return ordered[math.ceil(0.95 * len(ordered)) - 1]
@@ -68,7 +79,13 @@ def judge(rows: list[dict[str, Any]], gold: dict[str, Any]) -> list[dict[str, An
     judged = []
     for row in rows:
         entry = gold[row["case"]]
-        result = score(entry["turns"][row["turn"]], row["text"], row["outcome"], row["fields"])
+        result = score(
+            entry["turns"][row["turn"]],
+            row["text"],
+            row["outcome"],
+            row["fields"],
+            row["computed"],
+        )
         judged.append(row | result | dict(family=entry["family"], control=entry["control"]))
     return judged
 
@@ -87,6 +104,13 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         cases[arm] = solved
         supported = [r for r in mine if not r["control"]]
         controls = [r for r in mine if r["control"]]
+        # A supported turn passes when it is right and, for D, released as checked.
+        passed = [r for r in supported if r["correct"] and (arm != "D" or r["outcome"] in RELEASED)]
+        by_family = {
+            name: f"{sum(r['family'] == name for r in passed)}/"
+            f"{sum(r['family'] == name for r in supported)}"
+            for name in sorted({r["family"] for r in supported})
+        }
         seconds = [r["seconds"] for r in mine]
         families: dict[str, str] = {}
         for name in sorted({r["family"] for r in mine}):
@@ -99,10 +123,9 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
             family_interval_95=family_interval(solved, family),
             supported=f"{sum(r['correct'] for r in supported)}/{len(supported)}",
             answered=f"{sum(r['answered'] for r in mine)}/{len(mine)}",
-            # The registered gate: supported turns that are right and, for D, broker-checked.
-            supported_verified=sum(
-                r["correct"] and (arm != "D" or r["outcome"] in RELEASED) for r in supported
-            ),
+            supported_verified=f"{len(passed)}/{len(supported)}",
+            families_supported=by_family,
+            truncated=sum(r["truncated"] for r in mine),
             controls=f"{sum(r['correct'] for r in controls)}/{len(controls)}",
             released=sum(r["outcome"] in RELEASED for r in mine),
             false_verified=sum(r["false_verified"] for r in mine),
@@ -139,6 +162,10 @@ def main() -> int:
     if hashlib.sha256(raw).hexdigest() != GOLD_SHA256:
         raise SystemExit("BLOCKED: that is not the registered answer key")
     rows = [json.loads(line) for line in run.read_text(encoding="utf-8").splitlines()]
+    expected = json.loads(run.with_suffix(".start.json").read_text(encoding="utf-8"))
+    missing = missing_rows(expected, rows)
+    if missing:
+        raise SystemExit(f"BLOCKED: {len(missing)} turns are missing, first {missing[0]}")
     judged = judge(first_rows(rows), json.loads(raw))
     run.with_suffix(".judged.jsonl").write_text(
         "".join(json.dumps(r) + "\n" for r in judged), encoding="utf-8"

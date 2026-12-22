@@ -103,18 +103,33 @@ it names a field that was not asked. The `complete`-only figures are reported be
 **Supported verified tasks** (90% gate, every family at least half): turns of non-control cases that are correct under a
 released label.
 
-**Scoring.** Every arm: the asked values and any calculated result appear as whole tokens, or the arm refuses where the key
-expects it; no forbidden token. `answered` (a calculation judged on its result alone) is reported too, because the key asks for
-operands. A policy denial counts as refusing; crashes and timeouts are failures. An answer listing extra values can pass in
-any arm, except D's source check described above.
+**Scoring** (revised after an independent method review, before the freeze).
+- D is judged on the values and result it reports as data. A and B are judged on the format they were asked for.
+- Numbers compare as numbers (`1,500` is `1500`, `3.00` is `3`; a sign matters; `10` is not `10:30`). Text compares as whole tokens.
+- A calculation needs the right result: D's computed result; for A and B, the last number (or yes/no) they state. An operand that
+  equals the result does not count as stating it. `answered` judges the result alone. The key's `condition_held` is not scored
+  separately: the branch taken shows in which values are reported.
+- Refusal: D by its label (`not_found`, `ambiguous`, `unsupported`, `unknown` after a complete read, `denied`). A and B by a
+  NOT FOUND, AMBIGUOUS or UNSUPPORTED line, or an equivalent sentence, with no value line. A blocked or crashed task is a
+  failure, not a refusal. A policy denial when the question is admitted counts as refusing.
 
-**Run rules.** The runner never opens the answer key; `p7_report` scores afterwards. One warm-up call, not scored. A scored run
-needs a clean tree. After an interruption it resumes on the same revision; completed cases are not redone and the first result
-for a case, turn and arm counts.
+**Equal conditions, and where they are not.** A, B and D's interpretation call run at temperature 0; D's reading turn is as the
+product runs it. B may refuse without reading. Each case and arm gets a fresh broker. On a follow-up, A and B see the earlier
+question and their earlier answer text; D sees earlier questions and field references only, as designed. Truncated replies are
+counted per arm.
+
+**Run rules.** The runner never opens the answer key; `p7_report` scores afterwards and refuses an incomplete run. The model
+digest is checked before the run and before each case; one warm-up call is not scored. A scored run needs a clean tree. A case
+and arm that started is never run again; after an interruption, its unfinished turns are recorded as failed.
+
+**Gates not computed by `p7_report`** and their evidence: cancellation, label after reload, desktop (the desktop demonstration);
+ordinary chat unchanged (`test_file_run.py`, request comparison; no live paired chat run, so that part is BLOCKED);
+cross-session leakage, regressions (test suites); security (the review document). Latency is reported for D with the model
+already loaded and a new gateway per question; it is not comparable with Phase 6, which ran different tasks.
 
 **Budget.** The engineering limit rises from 80 to 130 calls (63 used when raised) to cover the eight development cases and the
-desktop demonstration. The scored split is 40 cases, 48 turns: at most 288 calls plus one warm-up. The total limit stays 512
-calls and 2 hours.
+desktop demonstration. The scored split is 40 cases, 48 turns: from the number of ticked files, at most 364 calls plus one
+warm-up. The total limit stays 512 calls and 2 hours.
 
 **Disclosed tuning.** One general two-part example was added to the interpretation prompt after development case d02.
 A rule refusing requests that begin by asking for writing or explanation was added after development case d08, where the
