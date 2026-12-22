@@ -2815,7 +2815,7 @@ button.node:hover:not(:disabled) {
   margin: 0;
 }
 /* While asking about files the other ask box makes way for the answer. */
-:is(.panel, .cc-bottom):has(.file-ask > [aria-pressed="true"]) .explain {
+:is(.panel, .cc-bottom):has(.file-ask > [aria-pressed="true"]) .explain-idle {
   display: none;
 }
 .file-choice {

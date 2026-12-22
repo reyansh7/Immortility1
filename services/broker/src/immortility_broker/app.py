@@ -376,7 +376,8 @@ class Engine:
         self.inference_allowed = False
         self.laptop_stop = threading.Event()
         self.pointer_stop = threading.Event()
-        self.repair_testing = False  # one proposal test at a time
+        # The one proposal test that may run. Stop takes it from here and cancels it.
+        self.repair_test: asyncio.Task[tuple[int, str]] | None = None
         self.tool_evidence: list[str] = []
         self.direct_simple_chat = False
         self.answer_complete = False
@@ -3298,13 +3299,19 @@ def create_app(
             return settings.workspace_root
 
         root = ready()
-        if engine.repair_testing:
+        if engine.repair_test:
             raise BrokerError("busy", "A repair test is already running.", 409)
-        engine.repair_testing = True
+        run = asyncio.create_task(run_allowlisted_unittest(root, body.test_path))
+        engine.repair_test = run
         try:
-            code, output = await run_allowlisted_unittest(root, body.test_path)
+            code, output = await run
+        except asyncio.CancelledError:
+            if engine.repair_test is run:
+                raise  # the request itself was cancelled, not stopped
+            raise BrokerError("cancelled", "Stopped. No patch was proposed.", 409) from None
         finally:
-            engine.repair_testing = False
+            if engine.repair_test is run:
+                engine.repair_test = None
         if ready() != root:  # permissions can change while the test runs
             raise BrokerError("tool_denied", "The workspace changed during the test.", 403)
         if code == 0:
@@ -3461,7 +3468,7 @@ def create_app(
                 fingerprint(payload["content"]),
                 expected_exists=True,
             )
-        except (BrokerError, OSError) as error:
+        except (BrokerError, OSError, UnicodeError) as error:
             store.event(task_id, "tool.completed", {"name": "rollback", "status": "failed"})
             raise BrokerError(
                 "restore_failed",
@@ -3520,11 +3527,15 @@ def create_app(
                     )
                 verified = "Allowlisted unittest passed.\n" + output + "\n"
         except BaseException as error:  # timeout and cancellation included
+            failure: BaseException = error
             if applied and payload.get("test_path"):
-                restore_repair(task_id, payload, root)
-            if not isinstance(error, BrokerError):
+                try:
+                    restore_repair(task_id, payload, root)
+                except BrokerError as unrestored:
+                    failure = unrestored  # the file needs attention, even after Cancel
+            if not isinstance(failure, BrokerError):
                 raise
-            store.state(task_id, "failed", error={"code": error.code, "message": error.message})
+            store.state(task_id, "failed", error={"code": failure.code, "message": failure.message})
             return store.get(task_id)
         finally:
             delete_proposal(settings.data_dir, task_id)
@@ -3830,6 +3841,10 @@ def create_app(
         engine.stopping_workflows = True
         audio_failed = False
         try:
+            if run := engine.repair_test:
+                engine.repair_test = None
+                run.cancel()
+                await asyncio.wait([run])  # its process tree is gone before Stop returns
             if engine.active:
                 cancellation_notice(engine.active, request, "/v1/stop", "global_stop_request")
                 await engine.cancel(engine.active)

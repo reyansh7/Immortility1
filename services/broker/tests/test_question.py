@@ -370,6 +370,8 @@ def test_a_field_name_the_question_never_mentions_is_still_rejected():
         "Please write an email about the budget.",
         "Could you compose a short poem about the workers?",
         "Can you explain the region setting to me?",
+        "In one line, explain why the region is set to that.",
+        "Why is the region set to that?",
     ],
 )
 def test_a_request_to_write_something_is_refused_whatever_the_model_picked(question):

@@ -215,10 +215,10 @@ def _names(question: str, key: str) -> bool:
     )
 
 
-# A request to produce text is not a lookup, whichever fields the model picked for it.
+# A request to produce text or give reasons is not a lookup, whichever fields the model picked.
 _WRITING = re.compile(
     r"^\s*(?:(?:please|kindly|can you|could you|would you|will you)\s+)*"
-    r"(?:write|draft|compose|rewrite|translate|summari[sz]e|explain|brainstorm)\b",
+    r"(?:write|draft|compose|rewrite|translate|summari[sz]e|explain|brainstorm)\b|\bwhy\b",
     re.IGNORECASE,
 )
 
@@ -352,7 +352,7 @@ def answer(
             text += "\n" + "\n".join(candidates)
         return _result(outcome, text, candidates=candidates or [], unresolved=unread)
 
-    if _WRITING.match(question):
+    if _WRITING.search(question):
         return refuse("unsupported")
     if plan.status != "answer":
         return refuse(plan.status)
