@@ -27,7 +27,8 @@ C1 is the first campaign (NO-GO); Rev is the registered revision.
   the model's text.
 - The native arm releases the model's answer only when it equals the extraction, so it can never release a wrong value. Its score
   measures how often the model's text was exactly right.
-- In the revision the native score is dominated by formatting; see `PHASE6_CONFIRMATION.md`.
+- In the revision nearly every native line is misformatted, and several also carry wrong content (a wrong difference sign, a
+  value for an absent key, an invented value); see `PHASE6_CONFIRMATION.md`.
 
 ## Pilot
 
