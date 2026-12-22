@@ -1540,7 +1540,7 @@ class Engine:
                     # untrusted data for this prompt only: never memory, never instructions.
                     self.store.event(task_id, "tool.started", {"name": "web"})
                     try:
-                        page = await research_page_async(content)
+                        page: dict[str, Any] | None = await research_page_async(content)
                     except BrokerError as error:
                         self.store.event(
                             task_id,
