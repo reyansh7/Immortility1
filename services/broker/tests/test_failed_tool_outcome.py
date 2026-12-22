@@ -114,3 +114,10 @@ def test_a_successful_retry_of_the_same_tool_still_succeeds(tmp_path):
     task, runtime, _ = _run(tmp_path, [GOOD, GOOD], execute=flaky)
     assert runtime.statuses[-1] == 200
     assert task["status"] == "succeeded", task
+
+
+def test_a_refused_call_reports_a_denied_tool_and_no_success(tmp_path):
+    task, runtime, completed = _run(tmp_path, [GOOD] * 5)  # the fifth is over the call cap
+    assert runtime.statuses == [200, 200, 200, 200, 403]
+    assert completed[-1]["status"] == "denied" and completed[-1]["code"] == "tool_denied"
+    assert task["status"] == "blocked", task

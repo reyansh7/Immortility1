@@ -3860,6 +3860,19 @@ def create_app(
             raise BrokerError("tool_denied", "No active broker tool grant.", 403)
         task = store.get(task_id)
         allowed = task["input"].get("allowed_capabilities", [])
+        digest = engine.call_digest(proposal.capability, proposal.arguments)
+
+        def refused(message: str) -> BrokerError:
+            """A refused call is a denied tool of this task, unless a stale run sent it."""
+            error = BrokerError("tool_denied", message, 403)
+            ours = not getattr(request.state, "warm_key", False) or any(
+                entry[0] == proposal.capability and entry[1] == digest
+                for entry in engine.authorized_calls.get(task_id, [])
+            )
+            if ours and engine.read_fence is None and task["status"] == "running":
+                engine.tool_failed(task_id, proposal.capability, error)
+            return error
+
         if (
             task["status"] != "running"
             or proposal.capability not in allowed
@@ -3871,10 +3884,7 @@ def create_app(
                 "audit.notice",
                 {"code": "tool_denied", "message": "Proposed broker operation denied."},
             )
-            raise BrokerError(
-                "tool_denied", "Operation is outside this task's approved scope.", 403
-            )
-        digest = engine.call_digest(proposal.capability, proposal.arguments)
+            raise refused("Operation is outside this task's approved scope.")
         if getattr(request.state, "warm_key", False) and not any(
             entry[0] == proposal.capability and entry[1] == digest
             for entry in engine.authorized_calls.get(task_id, [])
@@ -3914,7 +3924,7 @@ def create_app(
                         "capability": proposal.capability,
                     },
                 )
-                raise BrokerError("tool_denied", "This tool call has no unused approval.", 403)
+                raise refused("This tool call has no unused approval.")
             grants.remove(match)  # approve-once: a replayed call finds nothing
         elif govern(proposal.capability, "assisted") != "allow":
             store.event(
@@ -3922,7 +3932,7 @@ def create_app(
                 "audit.notice",
                 {"code": "tool_denied", "message": "Permission policy denied this operation."},
             )
-            raise BrokerError("tool_denied", "Operation is outside the permission policy.", 403)
+            raise refused("Operation is outside the permission policy.")
         call_ident = ""
         authorized = engine.authorized_calls.get(task_id, [])
         for entry in authorized:
