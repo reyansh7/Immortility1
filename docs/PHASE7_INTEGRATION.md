@@ -51,7 +51,8 @@ The label comes only from the stored final result, so it is the same after reloa
 - Answers and the values in them are saved in the conversation. They are not sent to later chat turns, memory or speech.
 - The local model server is trusted: its reported digest is checked, but a hostile program already listening on the model port
   could imitate it. The ordinary local chat has the same trust.
-- A new gateway per question makes each question slow (about 20 to 35 seconds here, longer on the first).
+- A new gateway per question makes each question slow. In the desktop app, three questions took 53, 67 and 52 seconds from
+  send to answer, of which 21 to 39 seconds came after the gateway was up.
 
 ## Try it without touching the installed app
 

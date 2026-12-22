@@ -39,6 +39,15 @@ Found after the integration was built, by a further review (see `PHASE7_SECURITY
 
 One A1 test ("file edited during verification") was written with its repair and never seen failing.
 
+## Found after the first pass
+
+| Found by | Defect | Fix |
+|---|---|---|
+| Full suite | 12 Phase 6 tests failed: the gated read path now requires the gateway's run folder, and the tests' stand-in gateway had none | `8a7f0ce` (test only; no assertion changed) |
+| Practice case | A request to write something released a picked value labelled as a best guess | `68ca0b0` |
+| Using the app | The file picker squeezed answers into a strip about 50 px high in quick chat and covered the panel on Home | `974bcee` |
+| Using the app | A cancelled file answer said "partial response retained"; none is stored | `974bcee` |
+
 ## Behaviour changes a user can notice
 
 - **Test-driven repair (`/v1/repairs`, the desktop repair action) is now off** unless `REPAIR_TESTS_ENABLED=true`, because it

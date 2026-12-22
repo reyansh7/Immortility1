@@ -78,12 +78,12 @@ with its worst-case call count.
 
 - [x] Recover state; baseline tests
 - [x] Audits and triage
-- [ ] Fix blocking defects, tests first
-- [ ] Gated broker route: listing, question, per-question gateway, stored labels
-- [ ] Desktop UI
-- [ ] Question interpretation and operations
-- [ ] Live smoke and desktop demonstration
-- [ ] Independent reviews of the diff
+- [x] Fix blocking defects, tests first
+- [x] Gated broker route: listing, question, per-question gateway, stored labels
+- [x] Desktop UI
+- [x] Question interpretation and operations
+- [x] Live smoke and desktop demonstration
+- [x] Independent reviews of the diff
 - [ ] Freeze, comparison once
 - [ ] Experience-learning slice (only if gates pass; promotion needs real owner approval, otherwise BLOCKED)
 - [ ] Final verification and reports

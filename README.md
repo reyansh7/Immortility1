@@ -74,6 +74,11 @@ completed edit can be restored from the saved previous text. Wikipedia
 research and the local arithmetic MCP server stay off until their Settings checkboxes
 are enabled. Qwen speech and computer use stay off.
 
+"Ask about files" is experimental and off by default. It answers lookups, comparisons and
+simple sums over `.txt` (key=value) and `.json` files you tick, using only the local model,
+and labels how far each answer was checked. How to switch it on, its limits and what was
+measured: `docs/PHASE7_INTEGRATION.md` and `docs/PHASE7_EVALUATION_RESULTS.md`.
+
 The first launch is a floating orb. Click to expand; use the move handle to drag;
 Escape collapses; Ctrl+Shift+Space opens chat; Ctrl+Shift+Escape or the tray's Stop
 action cancels work. Allow cloud text in the chat before sending. Settings shows
