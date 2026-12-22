@@ -33,6 +33,7 @@ from .local_tools import (
     AUTHORIZED,
     apply_local_tools_file,
     call_local_tool,
+    clock_requested,
     clock_reading,
     save_local_tools_file,
 )
@@ -2872,7 +2873,7 @@ def create_app(
             settings.local_tools_enabled
             and request.source == "text"
             and not request.allowed_capabilities
-            and re.search(r"\b(time|clock|utc)\b", request.content.casefold())
+            and clock_requested(request.content)
         ):
             request = request.model_copy(update={"allowed_capabilities": ["clock.now.v1"]})
         if (
