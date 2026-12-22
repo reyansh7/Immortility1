@@ -17,7 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .contracts import BrokerError
 from .local_read import lookup, unique
 
-MAX_FIELDS = 200
+# About 20 tokens a field; the interpretation call has to fit a 4,096 token window.
+MAX_FIELDS = 120
 Operation = Literal["none", "difference", "sum", "max", "min", "equal"]
 Test = Literal["greater", "less", "equal", "not_equal"]
 Status = Literal["answer", "ambiguous", "not_found", "unsupported"]
@@ -313,9 +314,7 @@ def answer(
         held = _compare(left, condition.test, right)
         label = by_id[condition.right_field].ref if condition.right_field else right
         verdict = "UNKNOWN" if held is None else "yes" if held else "no"
-        lines.append(
-            f"condition {by_id[condition.left].ref} {condition.test} {label}: {verdict}"
-        )
+        lines.append(f"condition {by_id[condition.left].ref} {condition.test} {label}: {verdict}")
         incomplete = incomplete or held is None
         shown = [] if held is None else plan.show if held else condition.otherwise
     for identifier in [*shown, *operands]:

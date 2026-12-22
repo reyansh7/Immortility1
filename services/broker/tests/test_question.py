@@ -146,7 +146,9 @@ def test_condition_picks_a_branch_from_a_value_the_user_stated():
 
 def test_a_threshold_the_user_never_said_is_rejected():
     condition = {"left": "app.txt#/workers", "test": "greater", "right_value": "99"}
-    result = run("Show the budget if workers is high", show=["app.txt#/budget"], condition=condition)
+    result = run(
+        "Show the budget if workers is high", show=["app.txt#/budget"], condition=condition
+    )
     assert result["outcome"] == "unsupported"
     assert "250" not in result["text"]
 
