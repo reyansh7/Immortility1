@@ -95,11 +95,12 @@ def test_turning_repair_off_stops_a_pending_approval(tmp_path):
 
 
 def test_a_timed_out_verification_restores_the_previous_bytes(tmp_path, monkeypatch):
-    monkeypatch.setattr(workspace, "TEST_TIMEOUT_S", 3, raising=False)
     root = _repo(tmp_path)
     settings = _settings(tmp_path, root, repair_tests_enabled=True)
     with TestClient(create_app(settings, TOKEN)) as client:
         task_id = _propose(client).json()["task_id"]
+        # Shortened only now, so a slow interpreter start cannot time out the proposal.
+        monkeypatch.setattr(workspace, "TEST_TIMEOUT_S", 3)
         done = _approve(client, task_id).json()
     assert done["status"] == "failed", done
     assert done["error"]["code"] == "timeout"
