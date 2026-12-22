@@ -7,6 +7,7 @@ export const terminal = new Set([
   "disconnected",
 ]);
 import type { Status, AvatarState } from "./contracts.generated";
+import type { Verification } from "./FileAnswers";
 import { statuses } from "./contracts.generated";
 export type { Status } from "./contracts.generated";
 export type OrbState = AvatarState;
@@ -15,11 +16,18 @@ export interface Task {
   session_id: string;
   request_id: string;
   status: Status;
-  input: { content: string; no_cloud?: boolean; type?: string };
+  input: {
+    content: string;
+    no_cloud?: boolean;
+    type?: string;
+    question?: string;
+  };
   result?: {
     text: string;
     provider: string;
     model: string;
+    finalization?: string;
+    verification?: Verification;
     artifacts?: {
       artifact_id: "report.pdf" | "report.md";
       size: number;

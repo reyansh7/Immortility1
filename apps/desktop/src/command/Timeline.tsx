@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { taskTitle } from "../FileAnswers";
 import { ROLES } from "../face/faceState";
 import type { LogEntry, Task, Transcript } from "../state";
 
@@ -187,7 +188,7 @@ export function Timeline({
               <option value="all">All tasks</option>
               {tasks.map((task) => (
                 <option key={task.task_id} value={task.task_id}>
-                  {task.input.content.slice(0, 40)}
+                  {taskTitle(task).slice(0, 40)}
                 </option>
               ))}
             </select>

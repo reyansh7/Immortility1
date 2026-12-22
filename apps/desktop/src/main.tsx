@@ -21,6 +21,13 @@ import { BackgroundConnection } from "./BackgroundConnection";
 import { followTask, reconcileTask, taskStatus } from "./chat";
 import { Composer, Messages } from "./Conversation";
 import {
+  FileAsk,
+  followUpOf,
+  questionRequest,
+  taskTitle,
+  type FileChoice,
+} from "./FileAnswers";
+import {
   LocalTools,
   SettingsPanel,
   type Health,
@@ -153,6 +160,10 @@ function App() {
     [toolConsent, setToolConsent] = useState(false),
     [artifactConsent, setArtifactConsent] = useState(false),
     [errorSeen, setErrorSeen] = useState("");
+  const [askFiles, setAskFiles] = useState(false),
+    [files, setFiles] = useState<FileChoice[]>([]),
+    [chosen, setChosen] = useState<string[]>([]);
+  const lastQuestion = useRef<ReturnType<typeof questionRequest> | null>(null);
   const streamAbort = useRef<AbortController | null>(null),
     historyAbort = useRef<AbortController | null>(null),
     sessionRef = useRef(""),
@@ -304,6 +315,8 @@ function App() {
       setError("");
       setToolConsent(false);
       setArtifactConsent(false);
+      setAskFiles(false);
+      setChosen([]);
       try {
         const rows = await api<Task[]>(`/v1/sessions/${id}/tasks`);
         if (sessionRef.current !== id) return;
@@ -522,6 +535,72 @@ function App() {
           : !cloudChat
             ? "Allow cloud chat to send this message."
             : "Voice is finishing. Chat continues when it is idle.";
+  const fileMode =
+    askFiles && health?.file_answers_enabled === true && !localOnly;
+  const voiceIdle = ["IDLE", "ERROR", "CANCELLED", "SPEAKING"].includes(
+    voice.status.state,
+  );
+  const canAsk = connected && !sending && voiceIdle && chosen.length > 0;
+
+  async function loadFiles() {
+    try {
+      const scope = await api<{ files?: FileChoice[] }>("/v1/projects/scope");
+      const listed = scope.files ?? [];
+      setFiles(listed);
+      setChosen((ids) => ids.filter((id) => listed.some((f) => f.id === id)));
+    } catch (issue) {
+      setFiles([]);
+      setChosen([]);
+      setError(
+        issue instanceof Error ? issue.message : "Files could not be listed.",
+      );
+    }
+  }
+
+  async function ask() {
+    if (!input.trim() || active || !canAsk || submitting.current) return;
+    submitting.current = true;
+    setSending(true);
+    setError("");
+    const previous = lastQuestion.current;
+    const next = questionRequest(
+      session,
+      crypto.randomUUID(),
+      input,
+      chosen,
+      followUpOf(tasksRef.current),
+    );
+    const request =
+      previous &&
+      JSON.stringify({ ...previous, request_id: "" }) ===
+        JSON.stringify({ ...next, request_id: "" })
+        ? previous
+        : next;
+    lastQuestion.current = request;
+    try {
+      const task = await api<Task>("/v1/tasks", request);
+      if (lastQuestion.current === request) lastQuestion.current = null;
+      if (sessionRef.current !== request.session_id) return;
+      setTasks((rows) =>
+        rows.some((t) => t.task_id === task.task_id) ? rows : [...rows, task],
+      );
+      setInput((current) => (current === request.question ? "" : current));
+      if (!terminal.has(task.status)) void watch(task);
+    } catch (issue) {
+      if (sessionRef.current === request.session_id) {
+        setError(
+          issue instanceof Error
+            ? issue.message
+            : "Question could not be sent.",
+        );
+        void loadFiles();
+      }
+    } finally {
+      submitting.current = false;
+      setSending(false);
+    }
+  }
+
   async function send() {
     if (!input.trim() || active || !canSend || submitting.current) return;
     submitting.current = true;
@@ -682,13 +761,33 @@ function App() {
   const composer = (quick: boolean) => (
     <>
       {explain}
+      {health?.file_answers_enabled === true && !localOnly && (
+        <FileAsk
+          on={askFiles}
+          files={files}
+          selected={chosen}
+          following={followUpOf(tasks) !== null}
+          onToggle={() => {
+            if (!askFiles) void loadFiles();
+            setAskFiles(!askFiles);
+          }}
+          onChange={setChosen}
+        />
+      )}
       <Composer
+        fileMode={fileMode}
         input={input}
         setInput={setInput}
         running={!!active}
-        canSend={canSend}
-        blockedReason={blockedReason}
-        onSend={() => void send()}
+        canSend={fileMode ? canAsk : canSend}
+        blockedReason={
+          !fileMode
+            ? blockedReason
+            : !chosen.length
+              ? "Tick the files to ask about."
+              : "Immortility is not ready for a question yet."
+        }
+        onSend={() => void (fileMode ? ask() : send())}
         onStop={stop}
         quickActions={quick}
         localOnly={localOnly}
@@ -1038,7 +1137,7 @@ function App() {
             level={level}
             quality={prefs.quality}
             reduced={prefs.reduced}
-            title={focus?.input.content.slice(0, 80) ?? "No active task"}
+            title={focus ? taskTitle(focus).slice(0, 80) : "No active task"}
             startedAt={
               status && !terminal.has(status) ? live?.log?.[0]?.at : undefined
             }

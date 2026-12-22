@@ -5,6 +5,7 @@ import { Markdown } from "./Markdown";
 import { terminal, type Task, type Transcript } from "./state";
 import { api } from "./transport";
 import { taskOutcome } from "./chat";
+import { FileAnswer, isFileQuestion } from "./FileAnswers";
 import { invoke } from "@tauri-apps/api/core";
 
 interface ExecutionTrace {
@@ -160,15 +161,21 @@ export function Messages({
       )}
       {tasks.map((task) => {
         const live = transcripts[task.task_id];
-        const { status, text, notice } = taskOutcome(task, live);
+        const outcome = taskOutcome(task, live);
+        const { status } = outcome;
+        // A file question shows only its stored, broker-labelled result.
+        const file = isFileQuestion(task);
+        const text = file ? "" : outcome.text;
+        const notice = file ? undefined : outcome.notice;
         return (
           <article key={task.task_id}>
             <div className="user-message">
               <small>YOU</small>
-              <p>{task.input.content}</p>
+              <p>{file ? task.input.question : task.input.content}</p>
             </div>
             <div className="assistant-message">
               <small>IMMORTILITY</small>
+              {file && <FileAnswer task={task} />}
               {text && (
                 <div
                   className={`answer ${terminal.has(status) ? "" : "streaming"}`}
@@ -184,7 +191,7 @@ export function Messages({
                   {notice}
                 </p>
               )}
-              {!text && !terminal.has(status) && (
+              {!file && !text && !terminal.has(status) && (
                 <p className="waiting" aria-label="Waiting for Hermes">
                   <span className="typing" aria-hidden="true">
                     <i />
@@ -294,6 +301,7 @@ export function Composer({
   artifactsAvailable = false,
   pace = "auto",
   onPace,
+  fileMode = false,
 }: {
   input: string;
   setInput: (value: string) => void;
@@ -312,6 +320,7 @@ export function Composer({
   artifactsAvailable?: boolean;
   pace?: "auto" | "fast" | "deep";
   onPace?: (value: "auto" | "fast" | "deep") => void;
+  fileMode?: boolean;
 }) {
   const send = useMagnetic<HTMLButtonElement>(0.35);
   const actions = [
@@ -334,8 +343,12 @@ export function Composer({
         </span>
         <textarea
           aria-label="Message"
-          placeholder="Ask anything or give me a task..."
-          maxLength={16000}
+          placeholder={
+            fileMode
+              ? "Ask about the selected files..."
+              : "Ask anything or give me a task..."
+          }
+          maxLength={fileMode ? 500 : 16000}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
@@ -366,7 +379,7 @@ export function Composer({
         )}
       </div>
       <div className="composer-meta">
-        {!localOnly && toolsAvailable && setToolConsent && (
+        {!fileMode && !localOnly && toolsAvailable && setToolConsent && (
           <label className="consent">
             <input
               type="checkbox"
@@ -378,19 +391,22 @@ export function Composer({
             this task · up to 8,000 tokens, 4 model calls
           </label>
         )}
-        {!localOnly && artifactsAvailable && setArtifactConsent && (
-          <label className="consent">
-            <input
-              type="checkbox"
-              checked={artifactConsent}
-              disabled={running || !toolConsent}
-              onChange={(event) => setArtifactConsent(event.target.checked)}
-            />
-            Create an editable Markdown report and PDF from public MCP sources
-            for this task · 2 model calls · no private history
-          </label>
-        )}
-        {onPace && (
+        {!fileMode &&
+          !localOnly &&
+          artifactsAvailable &&
+          setArtifactConsent && (
+            <label className="consent">
+              <input
+                type="checkbox"
+                checked={artifactConsent}
+                disabled={running || !toolConsent}
+                onChange={(event) => setArtifactConsent(event.target.checked)}
+              />
+              Create an editable Markdown report and PDF from public MCP sources
+              for this task · 2 model calls · no private history
+            </label>
+          )}
+        {!fileMode && onPace && (
           <div className="pace" role="group" aria-label="Response pace">
             {(
               [
@@ -410,7 +426,7 @@ export function Composer({
             ))}
           </div>
         )}
-        {quickActions && (
+        {!fileMode && quickActions && (
           <div className="quick-actions" aria-label="Prompt starters">
             {actions.map(([label, prefix]) => (
               <button

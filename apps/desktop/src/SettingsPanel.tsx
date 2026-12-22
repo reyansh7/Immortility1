@@ -26,6 +26,7 @@ export interface Health {
   mcp_enabled?: boolean;
   code_execution_enabled?: boolean;
   observation_available?: boolean;
+  file_answers_enabled?: boolean;
   runtime_mode?: "desktop" | "local-background";
   standard_mcp_enabled?: boolean;
   artifact_tools_enabled?: boolean;
