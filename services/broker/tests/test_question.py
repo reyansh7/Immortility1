@@ -329,3 +329,35 @@ def test_a_word_the_user_typed_matches_whatever_its_case():
         condition=condition,
     )
     assert 'docks = "5"' in result["text"]
+
+
+LIMITS = {"t.json": '{"flight_cost": 412}', "l.txt": "travel_ceiling=500\napprover=Di\n"}
+ASKED = "If the flight cost is less than the travel ceiling, who is the approver?"
+
+
+def test_a_field_named_where_a_value_belongs_is_compared_as_that_field():
+    condition = {"left": "t.json#/flight_cost", "test": "less", "right_value": "travel_ceiling"}
+    result = ask(LIMITS, ASKED, show=["l.txt#/approver"], condition=condition)
+    assert result["outcome"] == "derived"
+    assert "less l.txt#/travel_ceiling: yes" in result["text"]
+    assert 'approver = "Di"' in result["text"]
+
+
+def test_a_word_the_user_wrote_stays_a_value_even_if_a_field_shares_it():
+    files = {"o.txt": "speed=express\nexpress=9\nfee=4\n"}
+    condition = {"left": "o.txt#/speed", "test": "equal", "right_value": "express"}
+    result = ask(
+        files, "If speed is express, what is the fee?", show=["o.txt#/fee"], condition=condition
+    )
+    assert "equal express: yes" in result["text"]
+
+
+def test_a_field_name_the_question_never_mentions_is_still_rejected():
+    condition = {"left": "t.json#/flight_cost", "test": "less", "right_value": "travel_ceiling"}
+    result = ask(
+        LIMITS,
+        "If the flight cost is low, who is the approver?",
+        show=["l.txt#/approver"],
+        condition=condition,
+    )
+    assert result["outcome"] == "unsupported" and "Di" not in result["text"]

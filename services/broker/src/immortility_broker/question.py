@@ -258,6 +258,21 @@ def _stem_words(f: Observed) -> set[str]:
     return _words(name.replace("/", " ") + " " + " ".join(f.keys[:-1]))
 
 
+def _field_meant(question: str, stated: str, fields: list[Observed], left: str) -> str | None:
+    """The field a condition names where a value belongs, if the question names it too."""
+    text = stated.strip().strip("\"'").casefold()
+    if _says(question, text):
+        return None  # the user wrote this value
+    found = [
+        f.id
+        for f in fields
+        if f.id != left
+        and text in (f.id, f.keys[-1].casefold(), "/".join(f.keys).casefold(), f.ref.casefold())
+        and _names(question, f.keys[-1])
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def _rivals(chosen: Observed, fields: list[Observed], picked: set[str]) -> list[Observed]:
     return [
         f
@@ -329,6 +344,10 @@ def answer(
     if plan.status != "answer":
         return refuse(plan.status)
     condition = plan.condition
+    if condition and condition.right_field is None and condition.right_value is not None:
+        meant = _field_meant(question, condition.right_value, fields, condition.left)
+        if meant:
+            condition = condition.model_copy(update={"right_field": meant, "right_value": None})
     referenced = list(plan.show) + list(plan.operands)
     if condition:
         referenced += [condition.left, *condition.otherwise]

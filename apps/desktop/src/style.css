@@ -2805,6 +2805,7 @@ button.node:hover:not(:disabled) {
   align-items: flex-start;
   gap: 6px;
   margin-bottom: 6px;
+  padding-inline: 18px;
 }
 .file-ask button[aria-pressed="true"] {
   border-color: var(--line-red);
@@ -2824,6 +2825,10 @@ button.node:hover:not(:disabled) {
   padding: 8px 10px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
+}
+.file-picker legend {
+  font-size: 0.8rem;
+  color: var(--gray);
 }
 .file-picker label {
   display: flex;

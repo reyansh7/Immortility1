@@ -130,6 +130,15 @@ describe("file answers", () => {
     expect(html(ambiguous)).toContain("a.json#/port");
   });
 
+  it.each(["unsupported", "not_found", "ambiguous"] as const)(
+    "says why a %s question was not answered",
+    (outcome) => {
+      const refused = task({ outcome, fields: [] });
+      refused.result!.text = "This is the reason.\na.json#/port";
+      expect(html(refused)).toContain("This is the reason.");
+    },
+  );
+
   it("renders file values as text, never as markup or links", () => {
     const value = task({
       fields: [

@@ -116,6 +116,10 @@ export function FileAnswer({ task }: { task: Task }) {
         .split("\n")
         .filter((line) => line.startsWith("condition "))
     : [];
+  const refused =
+    proof && ["unsupported", "not_found", "ambiguous"].includes(proof.outcome)
+      ? (task.result?.text ?? "").split("\n")[0]
+      : "";
   return (
     <div className={`file-answer ${state.tone}`}>
       <p className="file-answer-state" role="status">
@@ -124,6 +128,7 @@ export function FileAnswer({ task }: { task: Task }) {
       {state.tone === "stopped" && task.error?.message && (
         <p className="hint">{task.error.message}</p>
       )}
+      {refused && <p className="file-answer-note">{refused}</p>}
       {proof && (
         <>
           {conditions.map((line) => (
