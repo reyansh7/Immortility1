@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -25,6 +25,10 @@ Test = Literal["greater", "less", "equal", "not_equal"]
 Status = Literal["answer", "ambiguous", "not_found", "unsupported"]
 _KEY = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 _DECIMAL = re.compile(r"-?[0-9]{1,40}(\.[0-9]{1,40})?")
+# Words every question has; they cannot tell one file or section from another.
+_FILLER = frozenset(
+    "an and are at be by do does for from in is it me my of on or than that the then this to with".split()
+)
 
 
 @dataclass(frozen=True)
@@ -194,14 +198,58 @@ def _words(text: str) -> set[str]:
     return words | {w[:-1] for w in words if len(w) > 3 and w.endswith("s")}
 
 
+def _parts(key: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", key).lower())
+
+
 def _names(question: str, key: str) -> bool:
     """Whether the question says every word of the field's own name, not just a parent's."""
     asked = _words(question)
-    split = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", key)
-    return all(
+    parts = _parts(key)
+    return bool(parts) and all(
         word in asked or (len(word) > 3 and word.endswith("s") and word[:-1] in asked)
-        for word in re.findall(r"[a-z0-9]+", split.lower())
+        for word in parts
     )
+
+
+def _named_exactly(question: str, key: str, fields: list[Observed]) -> bool:
+    """Named, and no longer field name in the question contains this one."""
+    mine = set(_parts(key))
+    return _names(question, key) and not any(
+        set(_parts(f.keys[-1])) > mine and _names(question, f.keys[-1]) for f in fields
+    )
+
+
+def _left_out(question: str, fields: list[Observed], picked: set[str]) -> bool:
+    """Whether the question names a field that the interpretation does not use at all."""
+    used = [set(_parts(f.keys[-1])) for f in fields if f.id in picked]
+    return any(
+        _names(question, f.keys[-1]) and not any(set(_parts(f.keys[-1])) <= u for u in used)
+        for f in fields
+        if f.id not in picked
+    )
+
+
+def _told_apart(
+    chosen: Observed, rivals: list[Observed], current: set[str], earlier: set[str]
+) -> bool:
+    """The question, or failing that an earlier one, points at this field rather than a rival."""
+    mine = _stem_words(chosen)
+    own = mine - set().union(*map(_stem_words, rivals))
+    if own & current:
+        return True
+    if any((_stem_words(r) - mine) & current for r in rivals):
+        return False  # this question points at another one
+    return bool(own & earlier)
+
+
+def _says(question: str, stated: str) -> bool:
+    """Whether the stated value is a whole word or number of the question."""
+    if _DECIMAL.fullmatch(stated):
+        pattern = rf"(?<![0-9.\-])(?<![0-9],){re.escape(stated)}(?![0-9]|[.,][0-9])"
+    else:
+        pattern = rf"(?<!\w){re.escape(stated)}(?!\w)"
+    return re.search(pattern, question.casefold()) is not None
 
 
 def _stem_words(f: Observed) -> set[str]:
@@ -220,13 +268,16 @@ def _rivals(chosen: Observed, fields: list[Observed], picked: set[str]) -> list[
 
 def _number(value: str) -> Decimal | None:
     # A text file can only write strings, so its numeric strings count as numbers.
-    text = value[1:-1] if value.startswith('"') else value
-    if not _DECIMAL.fullmatch(text):
+    quoted = value.startswith('"')
+    text = value[1:-1] if quoted else value
+    if len(text) > 100 or (quoted and not _DECIMAL.fullmatch(text)):
         return None
     try:
-        return Decimal(text)
+        number = Decimal(text)
     except InvalidOperation:
         return None
+    # The bound keeps an exponent such as 1e999999 from expanding into the answer.
+    return number if number.is_finite() and abs(number.adjusted()) <= 40 else None
 
 
 def _compare(left: str, test: str, right: str) -> bool | None:
@@ -235,7 +286,9 @@ def _compare(left: str, test: str, right: str) -> bool | None:
         if a is None or b is None:
             return None
         return a > b if test == "greater" else a < b
-    if a is not None and b is not None:
+    if left.startswith('"') and right.startswith('"'):
+        same = left == right  # two strings: "007" is not "7", "ABC" is not "abc"
+    elif a is not None and b is not None:
         same = a == b
     else:
         same = left.strip('"').casefold() == right.strip('"').casefold()
@@ -282,24 +335,26 @@ def answer(
         referenced += [condition.right_field] if condition.right_field else []
     if not referenced or any(i not in by_id for i in referenced):
         return refuse("not_found")
-    context = _words(question)
+    current = _words(question) - _FILLER
+    earlier: set[str] = set()
     for item in previous:
-        context |= _words(item["question"] + " " + " ".join(item["fields"]))
+        earlier |= _words(item["question"] + " " + " ".join(item["fields"])) - _FILLER
     picked = set(referenced)
     for chosen in (by_id[i] for i in dict.fromkeys(referenced)):
         rivals = _rivals(chosen, fields, picked)
-        if rivals and not (_stem_words(chosen) - set().union(*map(_stem_words, rivals))) & context:
+        if rivals and not _told_apart(chosen, rivals, current, earlier):
             return refuse("ambiguous", sorted([chosen.ref, *(r.ref for r in rivals)]))
     operation, operands = plan.operation, plan.operands
     if (
         (operation in ("difference", "equal") and len(operands) != 2)
         or (operation in ("sum", "max", "min") and len(operands) < 2)
+        or len(set(operands)) != len(operands)
         or (condition and (condition.right_field is None) == (condition.right_value is None))
     ):
         return refuse("unsupported")
     if condition and condition.right_value is not None:
-        stated = condition.right_value.strip().casefold()
-        if not stated or stated not in question.casefold():
+        stated = condition.right_value.strip().strip("\"'").casefold()
+        if not stated or not _says(question, stated):
             return refuse("unsupported")
 
     used: dict[str, dict[str, Any]] = {}
@@ -313,7 +368,7 @@ def answer(
         state = "found" if out not in ("UNKNOWN", "ABSENT") else "unknown"
         incomplete = incomplete or state != "found"
         if f.id not in used:
-            named = _names(question, f.keys[-1])
+            named = _named_exactly(question, f.keys[-1], fields)
             used[f.id] = dict(
                 source=f.path,
                 key="/".join(f.keys),
@@ -331,7 +386,7 @@ def answer(
         right = (
             value(condition.right_field)
             if condition.right_field
-            else str(condition.right_value).strip()
+            else str(condition.right_value).strip().strip("\"'")
         )
         held = _compare(left, condition.test, right)
         label = by_id[condition.right_field].ref if condition.right_field else right
@@ -355,23 +410,31 @@ def answer(
                 result, incomplete = "UNKNOWN", True
             else:
                 known = [n for n in numbers if n is not None]
-                total = (
-                    known[0] - known[1]
-                    if operation == "difference"
-                    else sum(known, Decimal(0))
-                    if operation == "sum"
-                    else max(known)
-                    if operation == "max"
-                    else min(known)
-                )
+                with localcontext() as exact:
+                    exact.prec = 200  # more digits than _number admits, so nothing rounds
+                    total = (
+                        known[0] - known[1]
+                        if operation == "difference"
+                        else sum(known, Decimal(0))
+                        if operation == "sum"
+                        else max(known)
+                        if operation == "max"
+                        else min(known)
+                    )
                 result = format(total, "f")
         computed = dict(operation=operation, result=result)
         lines.append(f"{operation} = {result}")
     found = [u for u in used.values() if u["state"] == "found"]
     outcome = "unknown" if not found else "partial" if incomplete else "complete"
-    # The value is checked; that the field is the one meant is not, so say so.
-    if outcome == "complete" and any(u["match"] == "inferred" for u in used.values()):
-        outcome = "inferred"
+    # Values are checked against the files. Which fields were meant, and what to do with
+    # them, is the model's reading of the question, so say so unless it was a plain lookup.
+    if outcome == "complete":
+        if any(u["match"] == "inferred" for u in used.values()) or _left_out(
+            question, fields, picked
+        ):
+            outcome = "inferred"
+        elif condition or operation != "none":
+            outcome = "derived"
     return _result(
         outcome, "\n".join(lines), fields=list(used.values()), computed=computed, unresolved=unread
     )

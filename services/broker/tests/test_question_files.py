@@ -5,6 +5,7 @@ import json
 import httpx
 import pytest
 
+from immortility_broker import file_answers
 from immortility_broker.config import Settings
 from immortility_broker.contracts import BrokerError
 from immortility_broker.file_answers import (
@@ -152,3 +153,18 @@ async def test_a_failed_or_cut_interpretation_fails_closed(response):
         with pytest.raises(BrokerError) as error:
             await ask_local(client, Settings(_env_file=None, local_model_key="local"), OFFER, [])
     assert error.value.code == "plan_invalid"
+
+
+def test_listing_stops_walking_a_huge_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(file_answers, "MAX_WALKED", 6)
+    for number in range(20):
+        folder = tmp_path / f"d{number:02d}"
+        folder.mkdir()
+        (folder / "a.txt").write_text("k=v")
+    assert [item["name"] for item in list_files(tmp_path)] == []
+    monkeypatch.setattr(file_answers, "MAX_WALKED", 23)
+    assert [item["name"] for item in list_files(tmp_path)] == [
+        "d00/a.txt",
+        "d01/a.txt",
+        "d02/a.txt",
+    ]

@@ -9,6 +9,7 @@ export interface Verification {
   question: string;
   outcome:
     | "complete"
+    | "derived"
     | "inferred"
     | "partial"
     | "unknown"
@@ -39,6 +40,7 @@ type Tone = "verified" | "partial" | "open" | "stopped";
 
 const outcomes: Record<Verification["outcome"], [Tone, string]> = {
   complete: ["verified", "Verified"],
+  derived: ["partial", "Values verified, check the working"],
   inferred: ["partial", "Values verified, field is a best guess"],
   partial: ["partial", "Partly verified"],
   unknown: ["open", "Not verified"],

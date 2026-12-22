@@ -28,6 +28,7 @@ from .read_fence import READ, Row, require
 from .workspace import DEVICES, PROTECTED, real_root
 
 MAX_LISTED = 200
+MAX_WALKED = 5000  # folder entries looked at before the listing stops
 MAX_DEPTH = 4
 MAX_BYTES = 8000
 MAX_PLAN_TOKENS = 300
@@ -64,6 +65,7 @@ def list_files(root: Path) -> list[dict[str, str]]:
     checked = real_root(root)
     scope = projects.identity(checked)
     found: list[str] = []
+    walked = 0
     for current, folders, names in os.walk(checked, followlinks=False):
         here = Path(current)
         depth = len(here.relative_to(checked).parts)
@@ -76,7 +78,9 @@ def list_files(root: Path) -> list[dict[str, str]]:
             and not (here / f).is_symlink()
             and not (here / f).is_junction()
         )
-        for name in sorted(names):
+        walked += len(folders)
+        for name in sorted(names)[: max(0, MAX_WALKED - walked)]:
+            walked += 1
             path = here / name
             if not _offered(name) or path.suffix.lower() not in (".txt", ".json"):
                 continue
@@ -87,7 +91,7 @@ def list_files(root: Path) -> list[dict[str, str]]:
             if path.is_symlink() or details.st_nlink > 1 or details.st_size > MAX_BYTES:
                 continue
             found.append(path.relative_to(checked).as_posix())
-        if len(found) >= MAX_LISTED:
+        if len(found) >= MAX_LISTED or walked >= MAX_WALKED:
             break
     return [
         {"id": hashlib.sha256(f"{scope}/{name}".encode()).hexdigest()[:24], "name": name}

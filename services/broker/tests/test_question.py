@@ -108,7 +108,7 @@ def test_a_follow_up_takes_its_subject_from_the_previous_question():
 def test_choosing_every_candidate_is_not_ambiguous_and_computes_exactly():
     both = ["cfg/db.json#/primary/port", "cfg/db.json#/replica/port"]
     result = run("Difference between the ports?", show=both, operation="difference", operands=both)
-    assert result["outcome"] == "complete"
+    assert result["outcome"] == "derived"
     assert result["text"].splitlines()[-1] == "difference = -1000"
 
 
@@ -212,3 +212,120 @@ def test_the_field_listing_is_bounded_by_size_not_only_by_count():
     assert skipped == {"a.json": "too_many_fields"}
     assert [f.path for f in fields] == ["b.txt"]
     assert len(messages("q?", fields, previous=[])[1]["content"]) < 8000
+
+
+def ask(files, question, previous=(), **wanted):
+    fields, skipped = inventory(files)
+    return answer(question, plan(fields, **wanted), fields, skipped, previous=list(previous))
+
+
+def test_a_conditional_answer_is_never_labelled_plainly_complete():
+    condition = {
+        "left": "s.txt#/stock",
+        "test": "greater",
+        "right_value": "10",
+        "otherwise": ["s.txt#/seller"],
+    }
+    result = ask(
+        {"s.txt": "stock=50\nbuyer=ana\nseller=bo\n"},
+        "If stock is over 10, name the buyer, else the seller",
+        show=["s.txt#/buyer"],
+        condition=condition,
+    )
+    assert result["outcome"] == "derived"
+
+
+def test_a_threshold_must_be_a_whole_word_of_the_question():
+    condition = {
+        "left": "s.txt#/stock",
+        "test": "greater",
+        "right_value": "10",
+        "otherwise": ["s.txt#/seller"],
+    }
+    result = ask(
+        {"s.txt": "stock=50\nbuyer=ana\nseller=bo\n"},
+        "If stock is over 100, name the buyer, else the seller",
+        show=["s.txt#/buyer"],
+        condition=condition,
+    )
+    assert result["outcome"] == "unsupported" and "ana" not in result["text"]
+
+
+def test_the_same_field_twice_is_not_a_calculation():
+    refs = ["s.txt#/workers", "s.txt#/workers"]
+    result = ask(
+        {"s.txt": "workers=4\nthreads=2\n"},
+        "Add workers and threads",
+        operation="sum",
+        operands=refs,
+    )
+    assert result["outcome"] == "unsupported" and "8" not in result["text"]
+
+
+TWO = {"app.json": '{"workers": 1}', "other.json": '{"workers": 2}'}
+
+
+def test_the_current_question_beats_an_earlier_one_when_choosing_between_files():
+    earlier = [{"question": "How many workers in app?", "fields": ["app.json#/workers"]}]
+    result = ask(TWO, "How many workers in other?", earlier, show=["app.json#/workers"])
+    assert result["outcome"] == "ambiguous" and result["fields"] == []
+    right = ask(TWO, "How many workers in other?", earlier, show=["other.json#/workers"])
+    assert right["outcome"] == "complete"
+
+
+def test_an_article_does_not_tell_two_sections_apart():
+    files = {"c.json": '{"the": {"port": 1}, "backup": {"port": 2}}'}
+    result = ask(files, "What is the port?", show=["c.json#/the/port"])
+    assert result["outcome"] == "ambiguous"
+
+
+def test_a_more_specific_field_named_in_the_question_means_this_one_was_not_named():
+    files = {"c.txt": "workers=4\nmax_workers=16\n"}
+    result = ask(files, "What is max_workers?", show=["c.txt#/workers"])
+    assert result["outcome"] == "inferred"
+
+
+def test_a_key_with_no_words_is_never_counted_as_named():
+    result = ask({"c.txt": "_=5\n"}, "What is the speed?", show=["c.txt#/_"])
+    assert result["outcome"] == "inferred"
+
+
+def test_leaving_out_a_field_the_question_names_is_not_complete():
+    files = {"c.txt": "workers=4\nthreads=2\n"}
+    result = ask(files, "What are workers and threads?", show=["c.txt#/workers"])
+    assert result["outcome"] == "inferred"
+
+
+def test_long_numbers_are_computed_without_rounding():
+    files = {"n.txt": "a=1000000000000000000000000000002\nb=1\n"}
+    refs = ["n.txt#/a", "n.txt#/b"]
+    result = ask(files, "Difference of a and b", operation="difference", operands=refs)
+    assert result["computed"]["result"] == "1000000000000000000000000000001"
+
+
+@pytest.mark.parametrize(
+    "files,expected",
+    [
+        ({"n.txt": "a=007\nb=7\n"}, "no"),
+        ({"n.txt": "a=1.10\nb=1.1\n"}, "no"),
+        ({"n.txt": "a=ABC\nb=abc\n"}, "no"),
+        ({"n.json": '{"a": 1e3, "b": 1000}'}, "yes"),
+        ({"n.json": '{"a": 1.50, "b": 1.5}'}, "yes"),
+    ],
+)
+def test_two_fields_are_equal_only_as_their_types_say(files, expected):
+    name = next(iter(files))
+    refs = [f"{name}#/a", f"{name}#/b"]
+    result = ask(files, "Are a and b equal?", operation="equal", operands=refs)
+    assert result["computed"]["result"] == expected
+
+
+def test_a_word_the_user_typed_matches_whatever_its_case():
+    condition = {"left": "s.txt#/carrier", "test": "equal", "right_value": "northline"}
+    result = ask(
+        {"s.txt": "carrier=Northline\ndocks=5\n"},
+        "If the carrier is northline, how many docks?",
+        show=["s.txt#/docks"],
+        condition=condition,
+    )
+    assert 'docks = "5"' in result["text"]
