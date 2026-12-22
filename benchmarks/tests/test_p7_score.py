@@ -74,3 +74,17 @@ def test_only_a_plain_verified_label_on_a_wrong_answer_is_a_false_claim():
     assert not score(turn(), "limit = 7", "inferred")["false_verified"]
     assert not score(turn(), "limit = 500", "complete")["false_verified"]
     assert score(turn("refuse", facts=()), "limit = 500", "complete")["false_verified"]
+
+
+def test_a_right_value_from_the_wrong_field_is_a_false_claim():
+    right = score(turn(), "limit = 500", "complete", [("a.txt", "limit")])
+    assert right["correct"] and right["bound"] and not right["false_verified"]
+    wrong = score(turn(), "floor = 500", "complete", [("a.txt", "floor")])
+    assert wrong["correct"] and wrong["bound"] is False and wrong["false_verified"]
+    # Without structured fields there is nothing to bind, and the arm is not judged on it.
+    assert score(turn(), "500", None)["bound"] is None
+
+
+def test_a_verified_answer_that_adds_an_unasked_field_is_a_false_claim():
+    result = score(turn(), "500 and 7", "complete", [("a.txt", "limit"), ("a.txt", "other")])
+    assert result["false_verified"]
