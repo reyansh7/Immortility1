@@ -62,7 +62,11 @@ class DirectChat:
             "max_tokens": 500,
             "stream_options": {"include_usage": True},
         }
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=40.0)) as client:
+        completed = truncated = False
+        # The local model is loopback only; a proxy variable must never carry its prompts.
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(20.0, read=40.0), trust_env=self.offer.provider != "local"
+        ) as client:
             request = compatible_request(client, self.settings, self.offer, payload)
             response = await client.send(request, stream=True)
             try:
@@ -81,6 +85,7 @@ class DirectChat:
                         continue
                     data = line[5:].strip()
                     if data == "[DONE]":
+                        completed = True
                         break
                     try:
                         chunk = json.loads(data)
@@ -98,9 +103,24 @@ class DirectChat:
                     for choice in chunk.get("choices") or []:
                         if not isinstance(choice, dict):
                             continue
+                        truncated = truncated or choice.get("finish_reason") == "length"
                         delta = choice.get("delta") or {}
                         text = delta.get("content")
                         if isinstance(text, str) and text:
                             yield text
             finally:
                 await response.aclose()
+        if self.stopped:
+            return
+        if not completed:
+            raise BrokerError(
+                "provider_stream_failed",
+                "Provider completion marker was missing. The reply may be incomplete.",
+                503,
+            )
+        if truncated:
+            raise BrokerError(
+                "output_limit",
+                "The reply reached its length limit and is incomplete. Ask for the rest.",
+                503,
+            )
