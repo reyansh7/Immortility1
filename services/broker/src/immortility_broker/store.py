@@ -225,6 +225,8 @@ class Store:
         *,
         model_selection: dict[str, Any] | None = None,
         local_read_json: str | None = None,
+        question: str | None = None,
+        question_context: list[dict[str, Any]] | None = None,
     ) -> tuple[dict[str, Any], bool]:
         # The derived prompt omits unused selections and other contract details.
         # Replay must bind the complete validated request, never just its wording.
@@ -270,6 +272,11 @@ class Store:
                 "requested_artifacts": request.requested_artifacts,
                 "model_selection": model_selection or {"mode": "auto_cloud", "route_id": None},
                 **({"origin": "screen"} if request.origin == "screen" else {}),
+                **(
+                    {"question": question, "question_context": question_context or []}
+                    if question is not None
+                    else {}
+                ),
             },
             **({"recall_excluded": True} if local_read_json is not None else {}),
             "capabilities": ["chat.respond", *request.allowed_capabilities],

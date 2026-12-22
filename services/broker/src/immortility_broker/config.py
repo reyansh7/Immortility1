@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     local_model_enabled: bool = False
     local_model_id: str = "immortility-qwen3.5-4b"
     local_model_key: SecretStr = SecretStr("")
+    # Questions about ticked project files, answered locally. Development feature.
+    local_file_answers_enabled: bool = False
     # No autorun/service install. Only explicit, local read workflows may recover.
     durable_workflows_enabled: bool = False
     local_only_mode: bool = False

@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from logging.handlers import RotatingFileHandler
 import secrets
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from typing import Any, Literal, Protocol
 
@@ -117,6 +117,8 @@ from .config import ROOT
 from .mcp_bridge import call_add, discover
 from .agent_bridge import ToolProposal, APPROVED_CAPABILITIES
 from .read_fence import ReadFence, READ
+from .file_answers import MAX_PLAN_TOKENS, QuestionFence, QuestionRequest
+from .file_run import QuestionRunner, apply_file_answers_flag
 from .local_read import EvidenceFence, LocalReadRequest
 from .artifacts import Artifacts, ReportInput, ReportOutput
 from .research import PublicResearch, ResearchInput, ResearchOutput, model_evidence
@@ -379,6 +381,7 @@ class Engine:
         self.attempt_id = uid()
         self.inference_key = secrets.token_urlsafe(32)
         self.warm_inference_key = ""
+        self.questions: QuestionRunner  # set by create_app
         self.token_cap = 4000
         self.registry = ModelRegistry(store.db, settings)
         self.model_selection = ModelSelection()
@@ -1066,6 +1069,8 @@ class Engine:
             self.call_limit = min(max(self.call_limit, 5), self.settings.model_call_cap)
             if isinstance(self.read_fence, EvidenceFence):
                 self.call_limit = min(self.call_limit, 4)
+            if isinstance(self.read_fence, QuestionFence):
+                self.call_limit = min(len(self.read_fence.paths) + 2, self.settings.model_call_cap)
         self.attempt_id = self.store.ledger.begin(task_id, self.token_cap, self.call_limit, route)
         self.store.budget(task_id, self.token_cap, self.call_limit, timeout_s)
         self.inference_key = secrets.token_urlsafe(32)
@@ -1094,25 +1099,44 @@ class Engine:
 
     def local_read_supervisor(self) -> GatewaySupervisor:
         sup = self.supervisor
+        # A file question owns its gateway and pins the local model in its own task.
+        owned = isinstance(self.read_fence, QuestionFence)
         if (
             sup is None
             or not sup.isolated_read
+            or sup.run_home is None
             or not sup.runtime_ready
             or sup.state != "ready"
             or sup.gateway is None
-            or not self.settings.hermes_0232_gateway
+            or not (self.settings.hermes_0232_gateway or owned)
             or not self.settings.project_read_enabled
             or self.settings.workspace_root is None
-            or not self.settings.typed_tool_schemas_enabled
+            or not (self.settings.typed_tool_schemas_enabled or owned)
             or not self.settings.local_model_enabled
             # Only the reviewed local model: an alias or cloud tag also answers on loopback.
             or self.settings.local_model_id != Settings.model_fields["local_model_id"].default
             or self.settings.allow_paid_inference
             or self.settings.simulated_inference
-            or self.registry.selection().mode != "local_qwen"
+            or not (owned or self.registry.selection().mode == "local_qwen")
         ):
             raise BrokerError("read_scope", "An isolated local read gateway is required.", 403)
         return sup
+
+    async def interpret(self, fence: QuestionFence) -> None:
+        """The one tool-free call of a file question, charged to the task like any other."""
+        prompt, state = fence.interpretation()
+        raw = None
+        if prompt is not None:
+            if fence.ask is None or self.model_route is None:
+                raise BrokerError("read_scope", "No local model for this question.", 403)
+            estimate = len(json.dumps(prompt)) // 3
+            call_id = self.store.ledger.reserve(self.attempt_id, estimate, MAX_PLAN_TOKENS)
+            usage = None
+            try:
+                raw, usage = await fence.ask(self.model_route, prompt)
+            finally:
+                self.store.ledger.settle(call_id, usage)
+        fence.interpret(raw, state)
 
     async def execute(
         self, task: dict[str, Any], *, read_runtime: GatewayRuntime | None = None
@@ -1338,25 +1362,26 @@ class Engine:
                         )
                     self.store.event(task_id, "tool.started", {"name": name})
                     self.laptop_stop.clear()
-                    if name == "laptop.storage.v1":
-                        report = await asyncio.to_thread(
-                            scan_storage, Path.home(), cancelled=self.laptop_stop.is_set
-                        )
-                        if self.laptop_stop.is_set() or report.get("cancelled"):
-                            raise asyncio.CancelledError
-                        save_report(self.settings.data_dir, report)
-                        text = render_storage(report)
-                    elif name == "laptop.resources.v1":
-                        text = await asyncio.to_thread(resource_summary)
-                    elif name == "laptop.security.v1":
-                        text = await asyncio.to_thread(defender_status)
-                    else:
-                        text = reveal_folder(
-                            Path.home(),
-                            str(arguments.get("target", "")),
-                            self.settings.data_dir,
-                            name=str(arguments.get("name", "")),
-                        )
+                    with self.local_step(task_id, name):
+                        if name == "laptop.storage.v1":
+                            report = await asyncio.to_thread(
+                                scan_storage, Path.home(), cancelled=self.laptop_stop.is_set
+                            )
+                            if self.laptop_stop.is_set() or report.get("cancelled"):
+                                raise asyncio.CancelledError
+                            save_report(self.settings.data_dir, report)
+                            text = render_storage(report)
+                        elif name == "laptop.resources.v1":
+                            text = await asyncio.to_thread(resource_summary)
+                        elif name == "laptop.security.v1":
+                            text = await asyncio.to_thread(defender_status)
+                        else:
+                            text = reveal_folder(
+                                Path.home(),
+                                str(arguments.get("target", "")),
+                                self.settings.data_dir,
+                                name=str(arguments.get("name", "")),
+                            )
                     self.store.event(task_id, "tool.completed", {"name": name, "status": "ok"})
                     self.store.event(task_id, "message.delta", {"text": text})
                     self.store.state(task_id, "verifying")
@@ -1382,7 +1407,8 @@ class Engine:
                     arguments,
                     enabled=True,
                 )
-                answer = await self.gateway.invoke(token, name, arguments, enabled=True)
+                with self.local_step(task_id, name):
+                    answer = await self.gateway.invoke(token, name, arguments, enabled=True)
                 text = (
                     f"{arguments['a']} + {arguments['b']} = {answer['result']}"
                     if name == "arithmetic.add.v1"
@@ -1618,6 +1644,8 @@ class Engine:
                     )
                 ):
                     raise BrokerError("read_revoked", "Read delivery was not confirmed.", 403)
+            if isinstance(fence, QuestionFence):
+                await self.interpret(fence)
             if fence is not None:
                 fence.finish(*self.read_binding(task_id), fence.proposal)
                 text = fence.proposal
@@ -1635,7 +1663,8 @@ class Engine:
                     503,
                 )
             self._metrics(task_id, plan, started, first_token)
-            self._spoken(task_id, task, text, True)
+            if not isinstance(fence, EvidenceFence):
+                self._spoken(task_id, task, text, True)
             spawn_ms = getattr(self.runtime, "spawn_ms", None) if self.runtime is not None else None
             if self.runtime is not None and (
                 spawn_ms is not None or getattr(self.runtime, "reused", False)
@@ -1909,8 +1938,28 @@ class Engine:
             }
         self.store.state(task_id, status, **updates)
 
+    def tool_failed(self, task_id: str, name: str, error: BaseException, **details: Any) -> None:
+        """A tool that raised still reports its outcome; cancellation is not a failure."""
+        code = error.code if isinstance(error, BrokerError) else "runtime_error"
+        status = "denied" if code in DENIAL_CODES else "failed"
+        self.store.event(
+            task_id, "tool.completed", {"name": name, "status": status, "code": code, **details}
+        )
+
+    @contextlib.contextmanager
+    def local_step(self, task_id: str, name: str, **details: Any) -> Iterator[None]:
+        try:
+            yield
+        except Exception as error:
+            self.tool_failed(task_id, name, error, **details)
+            raise
+
     def _after_error(self, task_id: str, error: BaseException, text: str) -> None:
-        if not self.inference_allowed:
+        if isinstance(self.read_fence, EvidenceFence):
+            text = ""  # without its label a read answer is not shown or kept
+        # Only an explicit cancel (which moves the task to `stopping`) ends as cancelled.
+        # A closed inference grant is normal for local commands and says nothing about intent.
+        if self.store.get(task_id)["status"] == "stopping":
             self._finish_interrupted(task_id, "cancelled", text)
             return
         if self.answer_complete and text.strip() and not isinstance(error, BrokerError):
@@ -2103,7 +2152,8 @@ class Engine:
         )
         self.store.event(task_id, "audit.notice", {"name": "pointer.control", "state": "moving"})
         try:
-            result = await asyncio.to_thread(move_cursor, request, self.pointer_stop.is_set)
+            with self.local_step(task_id, "pointer.move.v1", tool_call_id=call_id):
+                result = await asyncio.to_thread(move_cursor, request, self.pointer_stop.is_set)
         finally:
             self.store.event(task_id, "audit.notice", {"name": "pointer.control", "state": "idle"})
         self.store.event(
@@ -2272,6 +2322,9 @@ def apply_memory_flag(settings: Settings) -> None:
     ):
         settings.memory_embeddings_model = model
 
+
+# Tool errors that mean "not allowed", as opposed to "it was tried and did not work".
+DENIAL_CODES = frozenset({"tool_denied", "approval_denied", "approval_expired", "read_scope"})
 
 POINTER_AUDIT_FIELDS = (
     "requested",
@@ -2453,6 +2506,7 @@ def create_app(
     apply_local_tools_file(settings)
     apply_laptop_file(settings)
     apply_workspace_file(settings)
+    apply_file_answers_flag(settings)
     store = Store(
         settings.data_dir / "state.sqlite3", recover_workflows=settings.durable_workflows_enabled
     )
@@ -2492,10 +2546,19 @@ def create_app(
         engine.warm_inference_key = supervisor.inference_key
     engine.direct_simple_chat = factory is None
     http = client or httpx.AsyncClient(trust_env=False, follow_redirects=False, timeout=30)
+    engine.questions = QuestionRunner(
+        engine,
+        store,
+        settings,
+        base_url,
+        http,
+        ordinary_gateway=supervisor is not None,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine.start_workflows()
+        await engine.questions.sweep()
         if supervisor is not None:
             try:
                 await supervisor.start()
@@ -2530,6 +2593,7 @@ def create_app(
         await voice.qwen.shutdown()
         if engine.active:
             await engine.cancel(engine.active)
+        await engine.questions.close()
         if client is None:
             await http.aclose()
         # Unpublish while the authoritative database ownership lock is held.
@@ -2729,6 +2793,7 @@ def create_app(
             "delegation_enabled": settings.delegation_enabled,
             "local_tools_enabled": settings.local_tools_enabled,
             "workspace_tools_enabled": settings.workspace_tools_enabled,
+            "file_answers_enabled": settings.local_file_answers_enabled,
             "web_research_enabled": settings.web_research_enabled,
             "mcp_enabled": settings.mcp_enabled,
             "standard_mcp_enabled": settings.standard_mcp_enabled,
@@ -2795,9 +2860,15 @@ def create_app(
         return store.tasks(session_id)
 
     @app.post("/v1/tasks")
-    async def create(request: TaskRequest | LocalReadRequest) -> dict[str, Any]:
+    async def create(
+        request: TaskRequest | LocalReadRequest | QuestionRequest,
+    ) -> dict[str, Any]:
         from .contracts import validate
 
+        if isinstance(request, QuestionRequest):
+            return await engine.questions.create(
+                request, voice_busy=voice.state in {"LISTENING", "TRANSCRIBING", "THINKING"}
+            )
         read_request = None
         read_json = None
         if isinstance(request, LocalReadRequest):
@@ -2817,6 +2888,7 @@ def create_app(
             if (
                 engine.supervisor
                 and engine.supervisor.isolated_read
+                and not isinstance(engine.read_fence, QuestionFence)
                 and (engine.read_fence is None or isinstance(engine.read_fence, EvidenceFence))
             ):
                 raise BrokerError("read_scope", "Only a local read task is allowed here.", 403)
@@ -3170,7 +3242,10 @@ def create_app(
 
     @app.get("/v1/projects/scope")
     async def project_scope() -> dict[str, Any]:
-        return projects.scope(settings)
+        view = projects.scope(settings)
+        if settings.local_file_answers_enabled and view["available"]:
+            view["files"] = await asyncio.to_thread(engine.questions.files)
+        return view
 
     @app.post("/v1/repairs")
     async def propose_repair(body: RepairRequest) -> dict[str, Any]:
@@ -4034,7 +4109,8 @@ def create_app(
         payload = inference_payload(
             body,
             approved_capabilities=approved,
-            typed_tools=settings.typed_tool_schemas_enabled,
+            typed_tools=settings.typed_tool_schemas_enabled
+            or isinstance(engine.read_fence, QuestionFence),
             schema_capabilities=visible,
         )
         guard_secret_egress(

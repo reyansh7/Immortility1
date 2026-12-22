@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -21,7 +22,7 @@ from . import project_inspection as projects
 from .config import Settings
 from .contracts import BrokerError, TaskRequest
 from .local_read import EvidenceFence
-from .providers import ModelOffer, compatible_request
+from .providers import PROVIDERS, ModelOffer, compatible_request
 from .question import answer, inventory, messages, parse_plan, schema
 from .read_fence import READ, Row, require
 from .workspace import DEVICES, PROTECTED, real_root
@@ -30,6 +31,8 @@ MAX_LISTED = 200
 MAX_DEPTH = 4
 MAX_BYTES = 8000
 MAX_PLAN_TOKENS = 300
+# The reviewed local model. A retagged or remote model on the same port is refused.
+MODEL_DIGEST = "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6"
 _NAME = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 # Files whose purpose is to hold secrets are not offered, whatever their format.
 _SECRET = re.compile(r"secret|credential|passw|token|api[_-]?key|private", re.IGNORECASE)
@@ -127,6 +130,7 @@ class QuestionFence(EvidenceFence):
         self.outcome = "unknown"
         self.raw = ""
         self.result: Row | None = None
+        self.ask: Callable[..., Awaitable[tuple[str, dict[str, Any]]]] | None = None
 
     def task(self) -> TaskRequest:
         # As in Phase 6: ordinary validation demands cloud consent, and only the isolated
@@ -191,6 +195,25 @@ class QuestionFence(EvidenceFence):
         require(bool(self.receipts) and self.result is not None, "unsupported_answer")
         assert self.result is not None
         self.outcome, self.proposal = self.result["outcome"], self.result["text"]
+
+
+async def verify_local_model(client: httpx.AsyncClient, settings: Settings) -> None:
+    refused = BrokerError(
+        "read_scope",
+        "The reviewed local model is not being served, so no file was read.",
+        403,
+    )
+    base = PROVIDERS["local"].base_url.removesuffix("/v1")
+    name = settings.local_model_id
+    try:
+        response = await client.get(f"{base}/api/tags", timeout=10)
+        response.raise_for_status()
+        served = [m for m in response.json()["models"] if m["name"] in (name, f"{name}:latest")]
+        matches = [m for m in served if m["digest"] == MODEL_DIGEST]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as error:
+        raise refused from error
+    if not served or len(matches) != len(served):
+        raise refused
 
 
 async def ask_local(

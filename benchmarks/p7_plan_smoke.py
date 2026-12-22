@@ -16,12 +16,11 @@ import httpx
 
 from immortility_broker.config import Settings
 from immortility_broker.contracts import BrokerError
-from immortility_broker.file_answers import ask_local
+from immortility_broker.file_answers import MODEL_DIGEST, ask_local
 from immortility_broker.providers import ModelOffer
 from immortility_broker.question import answer, inventory, messages, parse_plan
 
 MODEL = "immortility-qwen3.5-4b"
-DIGEST = "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6"
 URL = "http://127.0.0.1:11439"
 LEDGER = Path(__file__).parent / "results" / "p7-ledger.jsonl"
 MAX_CALLS, ENGINEERING_CALLS = 512, 80
@@ -102,7 +101,7 @@ async def main() -> int:
     async with httpx.AsyncClient(trust_env=False, timeout=60) as probe:
         tags = (await probe.get(f"{URL}/api/tags")).json()["models"]
     found = [m for m in tags if m["name"] in (MODEL, f"{MODEL}:latest")]
-    if not found or found[0]["digest"] != DIGEST:
+    if not found or found[0]["digest"] != MODEL_DIGEST:
         print("BLOCKED: the pinned model digest is not what this runtime serves")
         return 2
     settings = Settings(_env_file=None, local_model_key="ollama-loopback")

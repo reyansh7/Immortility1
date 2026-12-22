@@ -42,6 +42,7 @@ async def local_app(tmp_path):
         supervisor.runtime_ready = True
         supervisor.state = "ready"
         supervisor.gateway = object()
+        supervisor.run_home = tmp_path / "gw-00000000"  # a started isolated gateway has one
         request = dict(
             session_id=store.session()["id"],
             request_id="first",
