@@ -15,7 +15,8 @@ on 2026-12-22 at about 20:00 local time while it was running.
 | Interrupted | case s32, arm B, had started. On a resume it counts as a failure |
 | Not started | the rest of s32, and s33 to s40 |
 
-**The 117 results have not been read or scored.** `p7_report` refuses an incomplete run, and scoring part of a run would break
+**The 117 results have not been scored, and no answer or outcome in them was inspected**; only row counts, case numbers and arm
+labels were. `p7_report` refuses an incomplete run, and scoring part of a run would break
 the registered rules. No denominator, scoring rule or expected answer has been changed.
 
 The run could not be resumed afterwards: the portable model server used for it was no longer on disk, and the installed one had
@@ -32,11 +33,18 @@ same setup.
 | Answer key SHA-256 (held outside the checkout) | `a757318a7fc912f4369dff74f4780b7dac93df874821f3a5f9e925ecd675cf1d` |
 | Partial results SHA-256 (local, not committed) | `f3950584ece8b1f84ab199d970eb676af35a44f3167b8aa653faa8ec3de28326` |
 
-## Practice run
+## Practice runs
 
-On the separate development cases, arm A answered 8 of 10 turns correctly and failed both control cases (a missing value and
-an unsupported request). The development cases also led to the changes listed under "Disclosed tuning" in the execution plan,
-so development results are not evidence of quality. There are no comparative figures.
+These used separate development cases. Those cases also led to the changes listed under "Disclosed tuning" in the execution
+plan, so none of these figures is evidence of quality, and they compare nothing.
+
+| Run | Result |
+|---|---|
+| Arm A, the model alone, revision `054be25` | 8 of 10 turns. All 8 supported turns correct, median 1.25 s. Both control cases failed (a missing value and an unsupported request) |
+| Arm D, the pipeline alone, before the last two changes | 6 of 8 cases. One failure released an unrelated value for a request to write something, since refused |
+
+The arm D figure was recorded at the time under an earlier scorer. Its rows are in an older format that the frozen scorer cannot
+read, so it has not been rescored.
 
 ## Capability verdicts
 
@@ -65,7 +73,7 @@ gateway. They are three observations, not a benchmark, and are not comparable wi
 
 Needed: the same model digest served on the graphics card at `127.0.0.1:11434`, port 8642 free, the answer key, and the partial
 results in `benchmarks/results/`. The runner requires a clean checkout of the frozen revision and skips every case and arm
-already started.
+already started. Install the project environment first with `scripts\bootstrap-dev.ps1`.
 
 ```powershell
 git checkout 56e2d71
@@ -77,6 +85,12 @@ $env:PYTHONPATH = 'services/broker/src;services/tts/src;.'; .\.venv\Scripts\pyth
 
 ```powershell
 .\.venv\Scripts\python.exe -m benchmarks.p7_report benchmarks\results\p7-compare-scored.jsonl <path-to-answer-key>
+```
+
+Then return to the branch:
+
+```powershell
+git switch phase4a/intelligence-restoration
 ```
 
 The call ledger holds 360 entries against the registered limit of 512, which leaves room for the nine remaining cases.

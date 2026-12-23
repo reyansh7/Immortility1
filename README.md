@@ -27,19 +27,24 @@ A floating orb at the edge of the screen opens into quick chat or a command cent
 
 ## What works today
 
+**Verified** means run end to end on real hardware and covered by tests. **Integrated** means wired into the app and tested, with end-to-end acceptance not complete. **Mocked** means tested only against stand-ins. **Planned** means not built.
+
 | Capability | State | Notes |
 |---|---|---|
-| Desktop app: orb, quick chat, command center | Working | Tauri 2, React, Three.js |
-| Chat through the Hermes agent runtime | Working with the local model | Cloud routes also need cloud text allowed and a qualified free account |
-| Local model (Qwen 3.5 4B on Ollama) | Working, opt-in | Switched on per data folder |
-| Push-to-talk voice (local Whisper and Piper) | Working | No wake word, no continuous listening |
-| Read a project folder you choose | Working, off by default | Read-only |
-| Edit a file in that folder | Working, off by default | One file at a time, only after you approve; can be undone |
-| "Explain this" (text under the pointer) | Working, local model only | One read, shown to you before it is used |
-| Ask about files | **Experimental**, off by default | [Details and limits](docs/PHASE7_INTEGRATION.md) |
-| Running project tests to repair code | **Off by default** | Runs your code without a sandbox |
-| Cloud provider adapters (Gemini, Groq, NVIDIA) | Built, not qualified | Each needs an account and price check before live use |
+| Permission broker: deny by default, local authentication, paid models refused | Verified | [Evidence](docs/IMPLEMENTATION_STATUS.md) |
+| Desktop app: orb, quick chat, command center | Integrated | Tauri 2, React, Three.js |
+| Chat through the Hermes agent runtime | Integrated | Local model, or a free cloud route after you allow cloud text |
+| Local model (Qwen 3.5 4B on Ollama) | Integrated, opt-in | Switched on per data folder |
+| Push-to-talk voice (local Whisper and Piper) | Integrated | No wake word, no continuous listening |
+| Read a project folder you choose | Integrated, off by default | Read-only |
+| Edit a file in that folder | Integrated, off by default | One file at a time, only after you approve; can be undone |
+| "Explain this" (text under the pointer) | Integrated, local model only | One read, shown to you before it is used |
+| Ask about files | Integrated, **experimental**, off by default | Shown working in the app; accuracy not yet measured. [Details](docs/PHASE7_INTEGRATION.md) |
+| Running project tests to repair code | Integrated, off by default | Runs your code without a sandbox |
+| Cloud provider adapters (Gemini, Groq, NVIDIA) | Mocked | Each needs an account and price check before live use |
 | Browser automation, computer use, coding agents | Planned | See the [roadmap](docs/blueprint/03_ROADMAP.md) |
+
+Desktop acceptance is still open: dragging, the tray, multiple monitors and high-DPI scaling have not been checked by hand.
 
 ## How it works
 
@@ -127,9 +132,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-command.ps
 | `immortility -battery` | Lowest resolution and idle frame rate |
 | `immortility -headless` | Background runtime only: no window, no cloud calls |
 
-### Optional: local model and voice
+### Optional: local model
 
-The local model is switched on per data folder. Follow [How to talk to Immortility](docs/HOW_TO_TALK_TO_IMMORTILITY.md).
+With Ollama running, fetch the base model (about 3.3 GB) and build the one the app expects:
+
+```powershell
+ollama pull qwen3.5:4b-q4_K_M
+```
+
+```powershell
+ollama create immortility-qwen3.5-4b -f config\local-model.Modelfile
+```
+
+Then create `%LOCALAPPDATA%\Immortility\local-model.json` containing `{"enabled": true, "model": "immortility-qwen3.5-4b"}`, restart the app and choose **Local Qwen** in Settings. More in [How to talk to Immortility](docs/HOW_TO_TALK_TO_IMMORTILITY.md).
+
+"Ask about files" also requires the model's digest to match the one it was tested with. A model built with another Ollama version, or from an updated base tag, may be refused; this has not been tried on a second machine.
+
+### Optional: voice
 
 Download the speech models once (no key or microphone access needed):
 

@@ -1,0 +1,6 @@
+# The local model IMMORTILITY expects (decision D17). Qwen3.5 is Apache-2.0; see its model card.
+#   ollama pull qwen3.5:4b-q4_K_M
+#   ollama create immortility-qwen3.5-4b -f config/local-model.Modelfile
+FROM qwen3.5:4b-q4_K_M
+PARAMETER num_ctx 4096
+PARAMETER temperature 0.6

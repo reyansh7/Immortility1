@@ -12,7 +12,8 @@ if you allow cloud chat, and then only free tiers; the local model never leaves 
 ### Local model (Qwen3.5 4B) — once per boot
 1. Start Ollama: open **Ollama** from the Start menu (or run
    `"%LOCALAPPDATA%\Programs\Ollama\ollama.exe" serve`).
-2. The model `immortility-qwen3.5-4b` is already installed (3.3 GB, runs on the RTX 4060).
+2. You need the model `immortility-qwen3.5-4b` (3.3 GB, runs on an RTX 4060). If it is not
+   installed yet, build it as described in the [README](../README.md#optional-local-model).
 3. In the data folder you use, the file `local-model.json` must contain
    `{"enabled": true, "model": "immortility-qwen3.5-4b"}`.
 4. In Settings → Model Hub, pick **Local Qwen — on this PC** (it says "runtime unavailable"
