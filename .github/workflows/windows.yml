@@ -28,6 +28,11 @@ jobs:
       - run: >-
           uv pip sync --python .venv-mcp/Scripts/python.exe config/mcp-requirements.lock
           --require-hashes --only-binary :all:
+      # Relocatable launchers name no folder, so their reviewed hashes match on any machine.
+      - run: uv venv --relocatable .venv-artifacts --python "${{ steps.reviewed-python.outputs.python-path }}" --no-managed-python
+      - run: >-
+          uv pip sync --python .venv-artifacts/Scripts/python.exe config/artifact-requirements.lock
+          --require-hashes --only-binary :all:
       - run: choco install ffmpeg --version=9.1.0 --yes --no-progress
       - run: pnpm install --frozen-lockfile
       - run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1

@@ -48,6 +48,18 @@ For changes to the Rust shell, also run:
 
 Some broker tests use optional local runtimes: `ffmpeg`, the MCP SDK environment (`.venv-mcp`) and the report environment (`.venv-artifacts`). Without them those tests fail. They are not part of the default install.
 
+The two Python environments are checked file by file before use, so build them exactly as the Windows workflow does: with uv 0.12.10 and Python 3.13.11. The report environment must be relocatable:
+
+```powershell
+uv venv --relocatable .venv-artifacts --python 3.13.11 --no-managed-python
+```
+
+```powershell
+uv pip sync --python .venv-artifacts\Scripts\python.exe config\artifact-requirements.lock --require-hashes --only-binary :all:
+```
+
+A report environment built without `--relocatable` is rejected. Delete it and build it again.
+
 ## Commit messages
 
 Conventional prefixes, for example `fix(broker): …`, `feat(desktop): …`, `docs: …`.
