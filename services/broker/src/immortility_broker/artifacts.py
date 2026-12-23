@@ -5,7 +5,10 @@ import hashlib
 import json
 import math
 import os
+import re
+import stat
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -75,8 +78,68 @@ class ReportOutput(StrictModel):
         return self
 
 
+# The settings uv writes into the environment, and the only values accepted for each.
+# "home" chooses the interpreter that really runs, and Python's launcher finds "home =" anywhere
+# in the file, so no other value may be free text.
+RUNTIME_SETTINGS = {
+    "home": r".+",  # compared with this broker's interpreter below
+    "implementation": "CPython",
+    "uv": r"[0-9.]+",
+    "version_info": r"[0-9.]+",
+    "include-system-site-packages": "false",
+    "relocatable": "true",
+}
+
+
+def _reviewed_settings(path: Path) -> None:
+    """Allow only the interpreter this broker runs on, and no system packages."""
+    settings: dict[str, str] = {}
+    for line in path.read_bytes().decode("utf-8").split("\n"):
+        line = line.removesuffix("\r")
+        if not line:
+            continue
+        key, separator, value = line.partition(" = ")
+        if (
+            not separator
+            or key not in RUNTIME_SETTINGS
+            or key in settings
+            or not value.isprintable()
+            or not re.fullmatch(RUNTIME_SETTINGS[key], value)
+        ):
+            raise ValueError
+        settings[key] = value
+    home, expected = (
+        os.path.normcase(os.path.realpath(item)) for item in (settings["home"], sys.base_prefix)
+    )
+    if home != expected or "include-system-site-packages" not in settings:
+        raise ValueError
+
+
+def _only_reviewed_files(reviewed: set[str]) -> None:
+    """Reject anything in the environment that was not reviewed, and any link out of it.
+
+    Cached bytecode is left alone: normal use writes it, and the worker never reads it
+    because it starts with its own empty cache prefix.
+    """
+    pending = [ROOT / ".venv-artifacts"]  # the environment folder itself may be a link
+    while pending:
+        folder = pending.pop()
+        with os.scandir(folder) as entries:  # an unreadable folder refuses the runtime
+            for entry in entries:
+                path = Path(entry.path)
+                tag = entry.stat(follow_symlinks=False).st_reparse_tag
+                if entry.is_symlink() or tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
+                    raise ValueError
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(path)
+                elif not (folder.name == "__pycache__" and path.suffix == ".pyc"):
+                    if path.relative_to(ROOT).as_posix() not in reviewed:
+                        raise ValueError
+
+
 def reviewed_runtime() -> tuple[Path, Path]:
     python = ROOT / ".venv-artifacts/Scripts/python.exe"
+    settings = ROOT / ".venv-artifacts/pyvenv.cfg"
     script = ROOT / "integrations/artifacts/report_worker.py"
     try:
         manifest = json.loads((ROOT / "config/artifact-runtime.json").read_text())
@@ -85,6 +148,9 @@ def reviewed_runtime() -> tuple[Path, Path]:
                 raise ValueError
         if hashlib.sha256(python.read_bytes()).hexdigest() != manifest["python_sha256"]:
             raise ValueError
+        _reviewed_settings(settings)
+        checked = {path.relative_to(ROOT).as_posix() for path in (python, settings)}
+        _only_reviewed_files(checked | set(manifest["files"]))
     except (OSError, ValueError, KeyError, TypeError):
         raise BrokerError(
             "artifact_unavailable", "Reviewed report runtime is unavailable or changed.", 503
@@ -218,6 +284,7 @@ class Artifacts:
             process, owner = await spawn_owned(
                 str(python),
                 "-I",
+                "-S",  # no .pth or sitecustomize file is ever run
                 "-B",
                 "-X",
                 "pycache_prefix=" + str(stage / "bytecode"),

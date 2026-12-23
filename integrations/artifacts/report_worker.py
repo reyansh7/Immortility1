@@ -13,6 +13,10 @@ from html import escape as html_escape
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+# The broker starts this with -S, so add the environment's packages here without running
+# any .pth or sitecustomize file.
+sys.path.append(str(Path(sys.executable).parent.parent / "Lib/site-packages"))
+
 
 def markdown_text(value):
     # Draft content is literal text, never executable Markdown, HTML or images.

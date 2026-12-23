@@ -809,7 +809,22 @@
     ".venv-artifacts/Lib/site-packages/charset_normalizer/py.typed": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     ".venv-artifacts/Lib/site-packages/charset_normalizer/utils.py": "4dc210b6670b40d9332925b893dd792b4437365f147abe00251a08606b35a853",
     ".venv-artifacts/Lib/site-packages/charset_normalizer/version.py": "24703e8bc5de6156eb7ed996ec573e69960232a78dd7a8bd88d78847351c6b9a",
-    "integrations/artifacts/report_worker.py": "1e34bf7d0208ecedef9b876e087d813b356624b2f57ccb281c06b248f6a22165"
+    ".venv-artifacts/.gitignore": "684888c0ebb17f374298b65ee2807526c066094c701bcc7ebbe1c1095f494fc1",
+    ".venv-artifacts/.lock": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    ".venv-artifacts/CACHEDIR.TAG": "5953156d7e0c564a427251316eaf26f8870e6483ae2197f916b630e4f93e31ae",
+    ".venv-artifacts/Lib/site-packages/_virtualenv.pth": "69ac3d8f27e679c81b94ab30b3b56e9cd138219b1ba94a1fa3606d5a76a1433d",
+    ".venv-artifacts/Lib/site-packages/_virtualenv.py": "cfb3db86aaa53bb62b5ff764970bec2d71c9228590a0ebec57f6ec926cc0bf1a",
+    ".venv-artifacts/Scripts/activate": "5f173bf3ce62485ce78bf41b18be1badde6fffae3deb159a468548abd8ed0029",
+    ".venv-artifacts/Scripts/activate.bat": "e0b7dff8bd012fd17c01d82ddfc56e1409499bbc6922c769673c23091094865e",
+    ".venv-artifacts/Scripts/activate.fish": "63df2f85534a242ae92e2be38e5b259c7fcbc1a792b33a20ff942329c2a26d37",
+    ".venv-artifacts/Scripts/activate.nu": "d4295bdad725b2fefc128c6ca67c4b307c52d060c6688d5a3e405da764bcdf2a",
+    ".venv-artifacts/Scripts/activate.ps1": "833c0e2a294912ebba755e264a757818591fed7dd938a284dbeac9a5ba0cace9",
+    ".venv-artifacts/Scripts/activate.xsh": "34e6cf86e35b1dd3a583ce55409f1c19a0ea6699c968f7e9842ed89ea073210b",
+    ".venv-artifacts/Scripts/activate_this.py": "372e90ff227f1040a114cc4c33f1ae5f8ee0db129803e1e4d083ad63a9751b0a",
+    ".venv-artifacts/Scripts/deactivate.bat": "13ea86073a9ee43a66e3549312599dd47ff315758b4ca5a0406faf041fb82300",
+    ".venv-artifacts/Scripts/pydoc.bat": "09f9608d478fa48a9e49af8f413cfeaab47773effd185433088b7688ce75890e",
+    ".venv-artifacts/Scripts/pythonw.exe": "d280850ebe34c94d3e3eb18b9746e924205fcc7fe076be33b711b846971b829b",
+    "integrations/artifacts/report_worker.py": "bc81ebdfdc83c23c3eef58b26b4786f824c8ecf61ee1ad0dab52564c026bab64"
   },
   "enabled_by_default": false,
   "bytecode_cache": "fresh per-worker prefix with writes disabled"

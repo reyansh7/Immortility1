@@ -58,7 +58,7 @@ uv venv --relocatable .venv-artifacts --python 3.13.11 --no-managed-python
 uv pip sync --python .venv-artifacts\Scripts\python.exe config\artifact-requirements.lock --require-hashes --only-binary :all:
 ```
 
-A report environment built without `--relocatable` is rejected. Delete it and build it again.
+A report environment built without `--relocatable` is rejected. Delete it and build it again. It is also rejected if it holds any file that was not reviewed (do not `pip install` into it), or if it was built on a different Python from the broker's own `.venv`.
 
 ## Commit messages
 
