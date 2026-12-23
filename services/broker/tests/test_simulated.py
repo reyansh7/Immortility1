@@ -166,11 +166,17 @@ def test_simulated_calls_do_not_consume_the_daily_ceiling():
     for index in range(51):
         attempt = ledger.begin(f"sim-{index}", 1000, 2, "simulated/immortility-fixture")
         ledger.bind_route(
-            attempt, "simulated", "immortility-fixture", "local-test", "simulated/immortility-fixture"
+            attempt,
+            "simulated",
+            "immortility-fixture",
+            "local-test",
+            "simulated/immortility-fixture",
         )
         ledger.reserve(attempt, 16, 8)
     groq = ledger.begin("groq-1", 1000, 2, "groq/openai/gpt-oss-120b")
-    ledger.bind_route(groq, "groq", "openai/gpt-oss-120b", "groq-account", "groq/openai/gpt-oss-120b")
+    ledger.bind_route(
+        groq, "groq", "openai/gpt-oss-120b", "groq-account", "groq/openai/gpt-oss-120b"
+    )
     assert ledger.reserve(groq, 16, 8)
 
 

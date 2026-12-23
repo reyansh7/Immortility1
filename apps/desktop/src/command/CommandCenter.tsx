@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { taskTitle } from "../FileAnswers";
 import { Approval } from "../Conversation";
 import {
   faceLabel,
@@ -325,7 +326,7 @@ function AgentDetail({
                 : agent.status}
         </dd>
         <dt>Task</dt>
-        <dd>{task ? task.input.content.slice(0, 140) : "None"}</dd>
+        <dd>{task ? taskTitle(task).slice(0, 140) : "None"}</dd>
         <dt>Route</dt>
         <dd>
           {transcript?.metrics
@@ -805,7 +806,7 @@ export default function CommandCenter(props: CommandCenterProps) {
         : running && tool
           ? `Running ${tool}.`
           : running && focus
-            ? focus.input.content.slice(0, 90)
+            ? taskTitle(focus).slice(0, 90)
             : face === "speaking"
               ? "Speaking the last answer aloud."
               : face === "error"
@@ -924,7 +925,7 @@ export default function CommandCenter(props: CommandCenterProps) {
                 const row = transcripts[task.task_id];
                 return (
                   <tr key={task.task_id}>
-                    <td>{task.input.content.slice(0, 90)}</td>
+                    <td>{taskTitle(task).slice(0, 90)}</td>
                     <td className={`status ${row?.status ?? task.status}`}>
                       {(row?.status ?? task.status).replaceAll("_", " ")}
                     </td>
@@ -1121,7 +1122,7 @@ export default function CommandCenter(props: CommandCenterProps) {
           </h2>
           {focus ? (
             <>
-              <p className="task-title">{focus.input.content.slice(0, 120)}</p>
+              <p className="task-title">{taskTitle(focus).slice(0, 120)}</p>
               <p className={`status ${status}`}>
                 {status?.replaceAll("_", " ")} · {faceLabel[face]}
                 {running && startedAt && (

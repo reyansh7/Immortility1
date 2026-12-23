@@ -89,14 +89,18 @@ class ModelReadInput(StrictModel):
     lines: int = Field(default=60, ge=1, le=100)
 
 
+_INSPECTION_TOPIC = re.compile(r"\b(inspect|architecture|codebase|repository|entry\s*points?)\b")
+# The topic alone is not enough ("Gothic architecture"): the request must point at the project.
+_PROJECT_REFERENCE = re.compile(
+    r"\b(?:this|my|our)\s+(?:[\w-]+\s+){0,2}?"
+    r"(?:project|codebase|repository|repo|code|app|application|workspace|folder|directory)\b"
+    r"|\bthe\s+(?:project|codebase|repository|repo)\b(?!\s+pattern)"
+)
+
+
 def inspection_requested(content: str) -> bool:
-    return (
-        re.search(
-            r"\b(inspect|architecture|codebase|repository|entry\s*points?)\b",
-            content.casefold(),
-        )
-        is not None
-    )
+    text = " ".join(content.casefold().split())
+    return bool(_INSPECTION_TOPIC.search(text) and _PROJECT_REFERENCE.search(text))
 
 
 def compact_model_result(capability: str, result: dict[str, Any]) -> dict[str, Any]:

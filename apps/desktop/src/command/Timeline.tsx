@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { taskTitle } from "../FileAnswers";
 import { ROLES } from "../face/faceState";
 import type { LogEntry, Task, Transcript } from "../state";
 
@@ -48,6 +49,8 @@ export function describe(entry: LogEntry): string {
     case "observation.revoked":
       return "Window access ended";
     case "audit.notice":
+      if (d.name === "memory.recalled")
+        return `Memory context · ${String(d.count)} items · ${String(d.latency_ms)} ms`;
       if (typeof d.calls === "number")
         return `Route ${String(d.route_mode ?? "")} · ${d.calls} calls · ${String(d.latency_ms ?? "?")} ms`;
       return `Route plan ${String(d.route_mode ?? "")} · ${String(d.model ?? d.provider ?? "")}`;
@@ -84,6 +87,7 @@ export function phase(entry: LogEntry): string {
     case "task.state":
       return statePhase[String(d.status)] ?? "Task update";
     case "audit.notice":
+      if (d.name === "memory.recalled") return "Memory retrieved";
       return typeof d.calls === "number" ? "Route finished" : "Route selected";
     case "agent.started":
       return "Specialist delegated";
@@ -184,7 +188,7 @@ export function Timeline({
               <option value="all">All tasks</option>
               {tasks.map((task) => (
                 <option key={task.task_id} value={task.task_id}>
-                  {task.input.content.slice(0, 40)}
+                  {taskTitle(task).slice(0, 40)}
                 </option>
               ))}
             </select>

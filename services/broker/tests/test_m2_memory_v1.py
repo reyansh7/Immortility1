@@ -94,6 +94,35 @@ def test_correction_and_deletion_remove_content(memory):
     assert memory.search("favourite colour teal") == []
 
 
+def test_explicit_correction_preserves_short_numeric_changes(memory):
+    first = memory.write("Atlas rehearsal takes 42 minutes", category="semantic", source="user")
+    second = memory.correct(first["id"], "Atlas rehearsal takes 55 minutes")
+    assert second["body"] == "Atlas rehearsal takes 55 minutes"
+    assert second["supersedes"] == first["id"]
+    assert second["provenance"]["corrects"] == first["id"]
+    assert memory.get(first["id"])["status"] == "superseded"
+    assert [h["id"] for h in memory.search("rehearsal")] == [second["id"]]
+
+
+def test_corrections_track_the_immediate_predecessor(memory):
+    first = memory.write("Atlas uses red labels", category="semantic", source="user")
+    second = memory.correct(first["id"], "Atlas uses blue labels")
+    third = memory.correct(second["id"], "Atlas uses green labels")
+    assert memory.get(third["id"])["provenance"]["corrects"] == second["id"]
+
+
+def test_other_projects_cannot_crowd_out_scoped_hits(memory):
+    for index in range(70):
+        memory.write(f"Atlas marker {index}", category="semantic", source="user", project_id=OTHER)
+    target = memory.write(
+        "Atlas marker for the current project only",
+        category="semantic",
+        source="user",
+        project_id=PROJECT,
+    )
+    assert [x["id"] for x in memory.search("Atlas", project_id=PROJECT)] == [target["id"]]
+
+
 def test_project_and_working_scope(memory):
     memory.write(
         "This project uses pnpm workspaces", category="semantic", source="user", project_id=PROJECT
@@ -179,10 +208,18 @@ def test_engine_captures_and_recalls_across_turns(tmp_path):
             return _settled(client, task["task_id"])
 
         ask("Remember that I prefer concise answers for code reviews", "m1")
-        ask("How should you format code reviews for me?", "m2")
+        turn = ask("How should you format code reviews for me?", "m2")
         items = client.get("/v1/memory/items", headers=AUTH).json()
         profile = [i for i in items["items"] if i["category"] == "profile"]
         assert profile and profile[0]["provenance"]["via"] == "chat"
+        events = client.app.state.engine.store.events(turn["task_id"])
+        (recall,) = [e["data"] for e in events if e["data"].get("name") == "memory.recalled"]
+        assert recall["count"] == len(recall["references"]) and recall["latency_ms"] >= 0
+        assert profile[0]["id"] in [ref["id"] for ref in recall["references"]]
+        assert "concise" not in json.dumps(recall)
+        assert all(
+            set(ref) == {"id", "category", "source", "score"} for ref in recall["references"]
+        )
         assert any(i["category"] == "episodic" for i in items["items"])
         deleted = client.post(f"/v1/memory/items/{profile[0]['id']}/delete", headers=AUTH)
         assert deleted.json()["status"] == "deleted"

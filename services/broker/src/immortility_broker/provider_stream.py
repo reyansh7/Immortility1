@@ -2,13 +2,16 @@
 
 import asyncio
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass, field
-from typing import cast
+from typing import Protocol, cast
 
-import httpx
 
 from .contracts import BrokerError
+
+
+class ByteStream(Protocol):
+    def aiter_bytes(self, chunk_size: int) -> AsyncIterator[bytes]: ...
 
 
 def provider_error_category(error: object) -> str:
@@ -39,7 +42,7 @@ class StreamCounters:
 
 
 async def _bounded_lines(
-    response: httpx.Response, deadline: float, counters: StreamCounters
+    response: ByteStream, deadline: float, counters: StreamCounters
 ) -> AsyncGenerator[str, None]:
     """No cancellation scope spans a yield into downstream code (PEP 789)."""
     expires = asyncio.get_running_loop().time() + max(0, deadline - time.time())
@@ -97,7 +100,7 @@ async def _bounded_lines(
 
 
 async def sse_data(
-    response: httpx.Response, deadline: float, counters: StreamCounters | None = None
+    response: ByteStream, deadline: float, counters: StreamCounters | None = None
 ) -> AsyncGenerator[str, None]:
     parts: list[str] = []
     size = 0

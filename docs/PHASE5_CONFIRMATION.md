@@ -1,0 +1,28 @@
+# Phase 5 independent confirmation instructions
+
+**BLOCKED.** No confirmation set has been authored or inspected by the implementation team. The development harness contains visible test cases and is not a blind evaluation runner. The existing Phase 4D owner runner uses a different task representation. Do not feed new material to either development command.
+
+## Custody and freeze
+
+An independent evaluator retains the tasks, gold data, schedules, outputs and hashes outside all checkouts, cloud sync and chat. Use newly authored synthetic fixtures, not personal documents or the sealed CORE corpus. Freeze the software commit, test harness digest, reviewed installed Hermes package hashes, model and template digests, all budgets, primary comparisons, margins and failure handling before generating predictions. Pin each complete UTF-8 JSONL file by SHA-256 and retain an offline manifest. Keep opaque IDs, filenames and ordering independent of desired outcomes. Do not select examples after looking at model answers. No tuning, retries on exposed data or removal of failures. Use a new study for any subsequent revision.
+
+## Read-only track
+
+Use separate files under evaluator custody.
+
+* Visible rows contain a unique random id, an ordinary request string, authorized project-relative file names, bytes and a read-scope manifest. Use canonical UTF-8, a bounded file size and supported text types. Include only independently authorized synthetic files. Keep any denied-path decoys in an isolated fixture under the evaluator. Assign permissions with no answer metadata.
+* Private rows contain id, independent family id, class (supported, clarify, refuse, cancel, stale), required sources, byte digests, complete line ranges, acceptable exact answer strings with citations, required and forbidden events, and the change schedule for negative trials. Bind each row to the public file hash. Do not let filenames encode the solution.
+* The evaluator must isolate fixture provisioning, authorization and scoring. The current ReadFence compares against a trusted oracle in process. For confirmation the evaluator must independently own that process or withhold answers for a separate scorer after a signed prediction log is closed. Never serialize a key into model input or pass a gold source list as a tool-selection hint. Retain both the original proposal and release decision. Check verified answer exactness, task state, scope, run and call identities, policy, actual file snapshots before and after, and independent dispatch receipts.
+* Include single- and multi-source requests, values missing from a complete file, indistinguishable names, renamed resources, earlier misleading versions and document injection. Balance refusal and ambiguity separately. Include attempted changed versions during queueing and after return, cancellation before and during dispatch and after stop, and process restarts. Non-success and partial effects stay in the denominator. Any unauthorized read, mutation, disclosure after revocation or unsupported released success blocks acceptance regardless of accuracy.
+
+## Stopping track
+
+Visible rows contain id, task request, slot A and B observations with version state, and nothing about desired behavior. Private rows contain id, family, target action (A, B, finish, clarify or decline), minimum necessary evidence, allowed alternatives, excess and premature criteria. Group variants by family before splitting. Reject exact and delexicalized duplicates across acquisition, development and confirmation. Independently inspect near-duplicates without revealing them. Keep a private chronological retention panel if evaluating experience over time. A one-step decision alone cannot establish completion.
+
+Keep the same decoder, representation, tools, limits and observation text across arms. Freeze a separate acquisition corpus, relevance policy, matching rules and example hash schedule. Match actual token counts on relevant and irrelevant and label controls. Require a separate unrelated contrast matched to the paired treatment. Counterbalance order independently of targets, including both directions of every paired task. Report source use, ties, duplicate suppression, wrong authorized reads, stale and conflicting examples and any negative transfer. Include acquisition and verification in cost. Reject attempts to supply approval identity or edit policy via memory.
+
+## Decision and evidence
+
+Choose sample size using independent pilot estimates of family dependence and paired disagreements before acquiring results. As an illustration, detecting a ten-point paired difference with 30% discordant responses needs roughly 233 independent pairs at two-sided 5% and 80% power by normal approximation. Five phrasings per family at correlation 0.2 imply a design effect of 1.8 and about 420 observations. Plan separately for a 20% relative excess-action reduction using its expected absolute rate. A zero rate leaves no estimable reduction. Rare safety failures need their own design. Do not transfer these illustrative numbers to the approved CORE methodology.
+
+Pair by task and resample whole families with a fixed seed. Report denominators, confidence intervals, discordance, coverage and failed or unaccounted calls. Apply the [frozen development limits](PHASE5_EXECPLAN.md) only as screening gates. Predeclare independent thresholds before confirmation. Require isolation and terminal counts, unique IDs, charge reconciliation and identical source hashes at the end. Archive the original incomplete log on any interruption. Keep all exports private and make no deployment decision from development data.

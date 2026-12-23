@@ -7,8 +7,11 @@ On 3.13 the source is installed side by side and this client stays idle.
 import asyncio
 import contextlib
 import json
+import logging
 import os
+import re
 import secrets
+import shutil
 import subprocess
 import time
 from collections.abc import AsyncIterator
@@ -155,6 +158,7 @@ class WarmGateway:
         self.reconnects = 0
         self.native_approvals_denied = 0
         self.cancelled_during_create = 0
+        self.tool_events: list[str] | None = None
 
     def _headers(self) -> dict[str, str]:
         return {"Authorization": "Bearer " + self.key}
@@ -266,6 +270,12 @@ class WarmGateway:
                                 raise BrokerError(
                                     "hermes_lost", "Hermes run events were lost on reconnect.", 503
                                 )
+                            if (
+                                self.tool_events is not None
+                                and isinstance(kind, str)
+                                and "tool" in kind
+                            ):
+                                self.tool_events.append(kind[:64])
                             if kind == "approval.request":
                                 # Native Hermes tools are off. A native approval is never relayed
                                 # as consent: deny that exact request and keep the broker in charge.
@@ -506,6 +516,7 @@ class GatewaySupervisor:
     version = GATEWAY_VERSION
     revision = GATEWAY_REVISION
     settings: Any = None
+    run_home: Path | None = None
 
     def __init__(self, settings: Any, broker_url: str):
         self.data_dir = settings.data_dir
@@ -531,10 +542,48 @@ class GatewaySupervisor:
         self.python: Path | None = None
         self.last_stop: dict[str, Any] = {}
         self.reclaimed_orphan = False
+        self.isolated_read = False
+        self.run_home = None
         self.graceful_timeout = 8.0
         self.ready_timeout = 120.0
         self.crash_restarts = 0
         self.max_crash_restarts = 3
+
+    @property
+    def hermes_home(self) -> Path:
+        """HERMES_HOME of this gateway. An isolated read gets its own, removed when it stops."""
+        return self.run_home or self.home
+
+    def _run_states(self) -> list[Path]:
+        """Every isolated home on disk, whichever gateway made it."""
+        return [p for p in self.data_dir.glob("gw-*") if re.fullmatch("gw-[0-9a-f]{8}", p.name)]
+
+    def _sweep_run_states(self) -> None:
+        # Nothing is listening when this runs, so a home found here was left by a crash or an
+        # earlier stop that could not delete it.
+        for left_over in self._run_states():
+            shutil.rmtree(left_over, ignore_errors=True)
+        self.run_home = None
+
+    def _new_run_home(self) -> None:
+        # Hermes keeps messages, tool results and run output under its home.
+        run = self.data_dir / ("gw-" + secrets.token_hex(4))
+        (run / "tmp").mkdir(parents=True)
+        self.run_home = run
+
+    async def _discard_run_home(self) -> None:
+        run = self.run_home
+        if run is None:
+            return
+        for _ in range(10):
+            shutil.rmtree(run, ignore_errors=True)
+            if not run.exists():
+                self.run_home = None
+                return
+            await asyncio.sleep(0.2)
+        # Kept in run_home so that the next stop tries again; every start also sweeps it.
+        logging.getLogger(__name__).warning("Isolated gateway state could not be removed: %s", run)
+        self._step("isolated run state could not be removed")
 
     def session(self) -> GatewayRuntime:
         if self.gateway is None or self.state != "ready":
@@ -583,11 +632,13 @@ class GatewaySupervisor:
         from .hermes import isolated_config
 
         typed = bool(getattr(self.settings, "typed_tool_schemas_enabled", False))
-        outputs = {
+        outputs: dict[str, dict[str, Any]] = {
             "clock.now.v1": {"timestamp": {}, "utc": {}, "local": {}},
             "arithmetic.multiply.v1": {"result": {}},
             "project.outline.v1": {},
         }
+        if self.isolated_read:
+            outputs = {"project.read.v1": {}}
         schemas = []
         for name, output in outputs.items():
             if typed:
@@ -622,6 +673,8 @@ class GatewaySupervisor:
             broker_schemas=schemas,
             typed_tools=typed,
         )
+        if self.isolated_read:
+            config["updates"] = {"check": False}
         config["agent"]["max_turns"] = 8
         config["approvals"] = {
             "mode": "manual",
@@ -629,9 +682,9 @@ class GatewaySupervisor:
             "single_query_mode": "deny",
             "unattended_mode": "deny",
         }
-        self.home.mkdir(parents=True, exist_ok=True)
-        (self.home / "config.yaml").write_text(json.dumps(config), encoding="utf-8")
-        (self.home / ".env").write_text(
+        self.hermes_home.mkdir(parents=True, exist_ok=True)
+        (self.hermes_home / "config.yaml").write_text(json.dumps(config), encoding="utf-8")
+        (self.hermes_home / ".env").write_text(
             "\n".join(
                 [
                     "API_SERVER_ENABLED=true",
@@ -652,12 +705,12 @@ class GatewaySupervisor:
             "COMSPEC": os.environ.get("COMSPEC", root + r"\System32\cmd.exe"),
             "PATHEXT": os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD"),
             "PATH": os.environ.get("PATH", ""),
-            "TEMP": os.environ.get("TEMP", ""),
-            "TMP": os.environ.get("TMP", ""),
-            "HERMES_HOME": str(self.home),
-            "USERPROFILE": str(self.home),
-            "LOCALAPPDATA": str(self.home / "AppData" / "Local"),
-            "APPDATA": str(self.home / "AppData" / "Roaming"),
+            "TEMP": str(self.run_home / "tmp") if self.run_home else os.environ.get("TEMP", ""),
+            "TMP": str(self.run_home / "tmp") if self.run_home else os.environ.get("TMP", ""),
+            "HERMES_HOME": str(self.hermes_home),
+            "USERPROFILE": str(self.hermes_home),
+            "LOCALAPPDATA": str(self.hermes_home / "AppData" / "Local"),
+            "APPDATA": str(self.hermes_home / "AppData" / "Roaming"),
             "API_SERVER_ENABLED": "true",
             "API_SERVER_HOST": "127.0.0.1",
             "API_SERVER_PORT": "8642",
@@ -675,7 +728,7 @@ class GatewaySupervisor:
             return
         path = self.data_dir / "gateway-steps.log"
         with path.open("a", encoding="utf-8") as handle:
-            handle.write(text + "\n")
+            handle.write(f"{time.monotonic():.3f} {text}\n")
 
     def _owner_record(self) -> Path:
         return self.home / "immortility-gateway-owner.json"
@@ -694,6 +747,7 @@ class GatewaySupervisor:
             "broker_pid": os.getpid(),
         }
         try:
+            self.home.mkdir(parents=True, exist_ok=True)
             self._owner_record().write_text(json.dumps(record), encoding="utf-8")
         except OSError:
             pass
@@ -717,10 +771,11 @@ class GatewaySupervisor:
             pid, created = int(record["pid"]), int(record["created"])
             image = str(record["image"])
             # The recorded image must be the Hermes interpreter this supervisor launches.
-            expected = os.path.normcase(str(Path(self._python()).parent))
+            expected = self._python().resolve(strict=True)
         except (OSError, ValueError, KeyError, TypeError, BrokerError):
             return False
-        if not image or not os.path.normcase(image).startswith(expected):
+        if not image or Path(image) != expected:
+            self._clear_owner_record()
             return False
         if not terminate_recorded_tree(pid, created, image):
             self._clear_owner_record()
@@ -752,9 +807,23 @@ class GatewaySupervisor:
         python = self._python()
         self.python = python
         self._step("python")
+        self._sweep_run_states()
+        if self.isolated_read:
+            self._new_run_home()
+        try:
+            await self._launch(python, started)
+        except BaseException:
+            # A failed or cancelled start must leave neither a child nor its state behind.
+            try:
+                await self.stop()
+            except Exception:
+                logging.getLogger(__name__).warning("Gateway cleanup failed", exc_info=True)
+            raise
+
+    async def _launch(self, python: Path, started: float) -> None:
         self._write_config()
         self._step("config")
-        log_path = self.home / "logs" / "gateway-stderr.log"
+        log_path = self.hermes_home / "logs" / "gateway-stderr.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         self._log = open(log_path, "ab", buffering=0)
         from .process_owner import spawn_owned
@@ -768,8 +837,8 @@ class GatewaySupervisor:
                 "gateway",
                 "run",
             )
-            spawned = dict(
-                cwd=str(self.home),
+            spawned: dict[str, Any] = dict(
+                cwd=str(self.hermes_home),
                 env=self._environment(),
                 stdin=subprocess.DEVNULL,
                 stdout=self._log,
@@ -814,6 +883,7 @@ class GatewaySupervisor:
                     self.cold_start_ms = round((time.perf_counter() - started) * 1000, 1)
                     self.runtime_ready = True
                     self.state = "ready"
+                    self._step("runtime ready")
                     return
                 await asyncio.sleep(0.5)
         await self.stop()
@@ -853,7 +923,7 @@ class GatewaySupervisor:
                 str(self.python),
                 "-c",
                 script,
-                cwd=str(self.home),
+                cwd=str(self.hermes_home),
                 env=self._environment(),
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
@@ -875,29 +945,36 @@ class GatewaySupervisor:
         self.state = "stopping"
         self.runtime_ready = False
         started = time.perf_counter()
-        gateway, self.gateway = self.gateway, None
-        if gateway is not None:
-            await gateway.shutdown()
-        process, owner = self.process, self.owner
-        self.process = None
-        self.owner = None
-        graceful = False
-        if process is not None:
-            from .process_owner import descendants, reap
+        had_run_state = self.run_home is not None
+        try:
+            gateway, self.gateway = self.gateway, None
+            if gateway is not None:
+                await gateway.shutdown()
+            process, owner = self.process, self.owner
+            graceful = False
+            if process is not None:
+                from .process_owner import descendants, reap
 
-            graceful = await self._graceful_stop(process)
-            remaining = descendants(process.pid) if process.returncode is None else []
-            await reap(process, owner)
-            self._clear_owner_record()
-            self.last_stop = {
-                "graceful": graceful,
-                "forced": not graceful,
-                "pid": process.pid,
-                "descendants_at_reap": len(remaining),
-                "stop_ms": round((time.perf_counter() - started) * 1000, 1),
-            }
-            self._step("stopped graceful=" + str(graceful).lower())
-        if self._log is not None:
-            self._log.close()
-            self._log = None
+                graceful = await self._graceful_stop(process)
+                remaining = descendants(process.pid) if process.returncode is None else []
+                await reap(process, owner)
+                # Detached only now: a stop cancelled before this point can be repeated.
+                self.process = None
+                self.owner = None
+                self._clear_owner_record()
+                self.last_stop = {
+                    "graceful": graceful,
+                    "forced": not graceful,
+                    "pid": process.pid,
+                    "descendants_at_reap": len(remaining),
+                    "stop_ms": round((time.perf_counter() - started) * 1000, 1),
+                }
+                self._step("stopped graceful=" + str(graceful).lower())
+        finally:
+            if self._log is not None:
+                self._log.close()
+                self._log = None
+            await self._discard_run_home()
+            if had_run_state:
+                self.last_stop["run_state_removed"] = not self._run_states()
         self.state = "stopped"

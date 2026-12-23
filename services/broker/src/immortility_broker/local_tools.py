@@ -1,12 +1,27 @@
 """One local read-only tool. Terminal, files, browser, and MCP stay unauthorized."""
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any
 
 from .contracts import BrokerError
 
 AUTHORIZED = frozenset({"clock"})
+_NOT_A_CLOCK = r"(?!\s+(?:complexity|of|it\s+takes|to|for|limit|zone|frame)\b)"
+_ZONE = r"(?:current\s+|local\s+|utc\s+)?"
+# A question or instruction about the present time, not any sentence containing "time".
+_CLOCK_REQUEST = re.compile(
+    r"\bwhat\s+time\s+(?:is\s+it|it\s+is)\b"
+    rf"|\bwhat(?:'s|’s|\s+is)\s+the\s+{_ZONE}(?:date\s+and\s+)?time\b{_NOT_A_CLOCK}"
+    rf"|\b(?:check|tell|give|show|get)\s+(?:me\s+)?(?:the\s+)?{_ZONE}(?:time\b{_NOT_A_CLOCK}|clock\b)"
+    r"|\b(?:current|utc)\s+time\b(?!\s+(?:complexity|limit|frame)\b)"
+    r"|\bwhat\s+does\s+the\s+clock\s+say\b"
+)
+
+
+def clock_requested(content: str) -> bool:
+    return _CLOCK_REQUEST.search(" ".join(content.casefold().split())) is not None
 
 
 def apply_local_tools_file(settings: Any) -> None:

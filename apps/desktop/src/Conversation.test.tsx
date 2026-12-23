@@ -69,6 +69,27 @@ describe("rendered chat regressions", () => {
     expect(html).toContain("Open PDF");
     expect(html).not.toContain("DOCX");
   });
+  it("claims no retained text for a cancelled file question", () => {
+    const task: Task = {
+      task_id: "fixture",
+      session_id: "s",
+      request_id: "r",
+      status: "cancelled",
+      input: { content: "Use the tool", question: "Who approves it?" },
+    };
+    const html = renderToStaticMarkup(
+      <Messages
+        tasks={[task]}
+        transcripts={{}}
+        ready
+        reduced
+        onError={() => {}}
+        onSpeak={() => {}}
+      />,
+    );
+    expect(html).toContain("Cancelled. Nothing was verified.");
+    expect(html).not.toContain("partial response retained");
+  });
   it("renders a visible failure body when a task has no answer or live transcript", () => {
     const task: Task = {
       task_id: "fixture",

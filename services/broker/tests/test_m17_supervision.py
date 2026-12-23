@@ -194,6 +194,17 @@ async def test_crash_between_turns_restarts_with_a_bound(supervisor):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Process identity uses Windows creation times.")
+async def test_orphan_recovery_rejects_similarly_named_image(supervisor, monkeypatch):
+    supervisor._owner_record().write_text(
+        json.dumps({"pid": 1, "created": 1, "image": str(Path(sys.executable).resolve()) + ".old"})
+    )
+    monkeypatch.setattr(
+        process_owner, "terminate_recorded_tree", lambda *_: pytest.fail("wrong executable")
+    )
+    assert not await supervisor._reclaim_orphan()
+    assert not supervisor._owner_record().exists()
+
+
 async def test_orphan_from_a_crashed_broker_is_reclaimed_by_identity(supervisor, tmp_path):
     await supervisor.start()
     orphan = supervisor.process
@@ -320,3 +331,158 @@ async def test_shutdown_during_an_active_task_confirms_the_stop_first(tmp_path):
     )
     assert task["status"] == "cancelled"
     assert engine.active is None
+
+
+def run_states(supervisor: GatewaySupervisor) -> list[Path]:
+    return list(supervisor.data_dir.glob("gw-*"))
+
+
+async def test_isolated_read_state_is_deleted_with_the_gateway(supervisor, monkeypatch):
+    # Hermes persists messages, tool results and run output under its home.
+    supervisor.isolated_read = True
+    plain = supervisor._environment
+    monkeypatch.setattr(
+        supervisor, "_environment", lambda: dict(plain(), PYTHONPATH=str(supervisor.home))
+    )
+    left_over = supervisor.data_dir / "gw-0badc0de"
+    left_over.mkdir()
+    (left_over / "state.db").write_text("text from an earlier read")
+
+    await supervisor.start()
+    (run,) = run_states(supervisor)
+    assert run != left_over and supervisor.hermes_home == run
+    assert supervisor._environment()["HERMES_HOME"] == str(run)
+    assert supervisor._owner_record().parent == supervisor.home  # found again after a crash
+    (run / "state.db").write_text("file text")
+
+    await supervisor.stop()
+    assert not run_states(supervisor)
+    assert not (supervisor.home / "state.db").exists()
+    assert supervisor.last_stop["run_state_removed"] is True
+
+
+async def test_isolated_read_state_is_deleted_when_the_gateway_cannot_start(
+    supervisor, monkeypatch
+):
+    supervisor.isolated_read = True
+    existed: list[Path] = []
+
+    async def refuse(*args, **kwargs):
+        existed.extend(run_states(supervisor))
+        raise OSError("cannot spawn")
+
+    monkeypatch.setattr(process_owner, "spawn_owned", refuse)
+    monkeypatch.setattr(hermes_gateway, "_broker_already_in_job", lambda: False)
+    with pytest.raises(OSError):
+        await supervisor.start()
+    assert existed and not run_states(supervisor)
+
+
+def fake_hermes_in_run_home(supervisor, monkeypatch) -> None:
+    plain = supervisor._environment
+    monkeypatch.setattr(
+        supervisor, "_environment", lambda: dict(plain(), PYTHONPATH=str(supervisor.home))
+    )
+
+
+async def test_an_ordinary_start_sweeps_what_a_crashed_read_left(supervisor):
+    left_over = supervisor.data_dir / "gw-0badc0de"
+    left_over.mkdir()
+    (left_over / "state.db").write_text("text from an earlier read")
+    unrelated = supervisor.data_dir / "gw-notes"
+    unrelated.mkdir()
+    await supervisor.start()
+    await supervisor.stop()
+    assert not left_over.exists() and unrelated.exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="an open handle blocks deletion only on Windows")
+async def test_state_that_cannot_be_deleted_is_never_reported_removed(supervisor, monkeypatch):
+    supervisor.isolated_read = True
+    fake_hermes_in_run_home(supervisor, monkeypatch)
+    left_over = supervisor.data_dir / "gw-0badc0de"
+    left_over.mkdir()
+    with (left_over / "state.db").open("w") as held:
+        held.write("text from an earlier read")
+        await supervisor.start()
+        await supervisor.stop()
+        assert supervisor.last_stop["run_state_removed"] is False
+
+
+async def test_a_cancelled_start_stops_the_child_and_deletes_its_state(supervisor, monkeypatch):
+    supervisor.isolated_read = True
+    fake_hermes_in_run_home(supervisor, monkeypatch)
+    plain = supervisor._new_run_home
+
+    def hanging() -> None:
+        plain()
+        (supervisor.hermes_home / "fake-mode.txt").write_text("hang")
+
+    monkeypatch.setattr(supervisor, "_new_run_home", hanging)
+    starting = asyncio.create_task(supervisor.start())
+    for _ in range(200):
+        if supervisor.process is not None:
+            break
+        await asyncio.sleep(0.05)
+    pid = supervisor.process.pid
+    starting.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await starting
+    assert not alive(pid) and supervisor.process is None and supervisor._log is None
+    assert not run_states(supervisor)
+
+
+async def test_state_is_deleted_even_if_the_process_will_not_be_reaped(supervisor, monkeypatch):
+    supervisor.isolated_read = True
+    fake_hermes_in_run_home(supervisor, monkeypatch)
+    await supervisor.start()
+    process = supervisor.process
+    real = process_owner.reap
+
+    async def stuck(*args, **kwargs):
+        await real(*args, **kwargs)
+        raise TimeoutError
+
+    monkeypatch.setattr(process_owner, "reap", stuck)
+    with pytest.raises(TimeoutError):
+        await supervisor.stop()
+    assert process.returncode is not None and not run_states(supervisor)
+
+
+def test_the_owner_record_is_kept_when_the_permanent_home_is_new(supervisor, tmp_path):
+    supervisor.home = tmp_path / "not-made-yet"
+    supervisor.process = type("Running", (), {"pid": os.getpid(), "returncode": 0})()
+    supervisor._write_owner_record()
+    assert supervisor._owner_record().is_file()
+    supervisor.process = None
+
+
+def test_an_isolated_read_keeps_temporary_files_with_its_state(supervisor, tmp_path):
+    supervisor._new_run_home()
+    environment = supervisor._environment()
+    for name in ("TEMP", "TMP"):
+        assert Path(environment[name]).is_dir()
+        assert Path(environment[name]).parent == supervisor.run_home
+
+
+async def test_a_second_cancel_during_teardown_does_not_orphan_the_child(supervisor, monkeypatch):
+    supervisor.isolated_read = True
+    fake_hermes_in_run_home(supervisor, monkeypatch)
+    await supervisor.start()
+    pid = supervisor.process.pid
+    graceful = supervisor._graceful_stop
+    reached = asyncio.Event()
+
+    async def stall(process):
+        reached.set()
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(supervisor, "_graceful_stop", stall)
+    stopping = asyncio.create_task(supervisor.stop())
+    await reached.wait()
+    stopping.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await stopping
+    monkeypatch.setattr(supervisor, "_graceful_stop", graceful)
+    await supervisor.stop()
+    assert not alive(pid) and supervisor.process is None and not run_states(supervisor)

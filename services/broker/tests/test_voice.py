@@ -218,6 +218,10 @@ def test_trace_has_stable_attempt_and_no_content(tmp_path):
     assert trace["modality"] == "voice" and trace["completion_evidence"]["streamed_chunks"] == 1
     assert "private" not in json.dumps(trace)
     assert trace["verification_evidence"] == []
+    assert trace["agent"]["route"] == "unbound"
+    attempt = store.ledger.begin(task_id, 1024, 1, "openrouter/free")
+    store.ledger.bind_route(attempt, "local", "test-model", "local", "local/test-model")
+    assert execution_trace(store, task_id)["agent"]["route"] == "local/test-model"
     with pytest.raises(SchemaError):
         validate(
             "execution-trace",

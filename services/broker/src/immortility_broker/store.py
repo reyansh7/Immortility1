@@ -220,15 +220,28 @@ class Store:
             self.db.execute("UPDATE tasks SET body=? WHERE id=?", (json.dumps(task), task_id))
 
     def create(
-        self, request: TaskRequest, *, model_selection: dict[str, Any] | None = None
+        self,
+        request: TaskRequest,
+        *,
+        model_selection: dict[str, Any] | None = None,
+        local_read_json: str | None = None,
+        question: str | None = None,
+        question_context: list[dict[str, Any]] | None = None,
     ) -> tuple[dict[str, Any], bool]:
-        encoded = request.model_dump_json()
+        # The derived prompt omits unused selections and other contract details.
+        # Replay must bind the complete validated request, never just its wording.
+        encoded = local_read_json if local_read_json is not None else request.model_dump_json()
         row = self.db.execute(
             "SELECT request, body FROM tasks WHERE request_id=?", (request.request_id,)
         ).fetchone()
         if row:
             try:
-                same = TaskRequest.model_validate_json(row[0]).model_dump() == request.model_dump()
+                same = (
+                    row[0] == local_read_json
+                    if local_read_json is not None
+                    else TaskRequest.model_validate_json(row[0]).model_dump()
+                    == request.model_dump()
+                )
             except ValueError:
                 same = False
             if not same:
@@ -259,7 +272,13 @@ class Store:
                 "requested_artifacts": request.requested_artifacts,
                 "model_selection": model_selection or {"mode": "auto_cloud", "route_id": None},
                 **({"origin": "screen"} if request.origin == "screen" else {}),
+                **(
+                    {"question": question, "question_context": question_context or []}
+                    if question is not None
+                    else {}
+                ),
             },
+            **({"recall_excluded": True} if local_read_json is not None else {}),
             "capabilities": ["chat.respond", *request.allowed_capabilities],
             "budget": {"max_paid_usd": 0, "timeout_ms": 90000, "max_tokens": 2048},
         }

@@ -208,6 +208,9 @@ def test_cancel_and_backpressure(settings):
         assert start(client, request_id="second")[0].status_code == 429
         result = client.post(f"/v1/tasks/{task_id}/cancel", headers=AUTH)
         assert result.json()["status"] == "cancelled" and fake.stopped
+        trace = client.get(f"/v1/tasks/{task_id}/trace", headers=AUTH).json()
+        assert trace["outcome"] == "cancelled"
+        assert trace["agent"] == {"runtime": "unattributed", "route": "unbound"}
         assert (
             client.post(f"/v1/tasks/{task_id}/cancel", headers=AUTH).json()["status"] == "cancelled"
         )

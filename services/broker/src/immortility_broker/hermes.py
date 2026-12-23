@@ -304,9 +304,7 @@ def isolated_config(
             if role
             else 4
             if broker_schemas
-            and any(
-                entry["manifest"]["name"].startswith("project.") for entry in broker_schemas
-            )
+            and any(entry["manifest"]["name"].startswith("project.") for entry in broker_schemas)
             else 3
             if broker_schemas
             else 2,

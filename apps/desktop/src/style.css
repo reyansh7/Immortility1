@@ -2797,3 +2797,97 @@ button.node:hover:not(:disabled) {
     transition: none !important;
   }
 }
+
+/* File questions. The state line carries the trust level; green is for verified only. */
+.file-ask {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding-inline: 18px;
+}
+.file-ask button[aria-pressed="true"] {
+  border-color: var(--line-red);
+  color: var(--white);
+}
+.file-ask .hint {
+  margin: 0;
+}
+/* While asking about files the other ask box makes way for the answer. */
+:is(.panel, .cc-bottom):has(.file-ask > [aria-pressed="true"]) .explain-idle {
+  display: none;
+}
+.file-choice {
+  width: 100%;
+}
+.file-choice > summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--gray);
+  overflow-wrap: anywhere;
+}
+.file-picker {
+  width: 100%;
+  max-height: 9rem;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+.file-picker legend {
+  font-size: 0.8rem;
+  color: var(--gray);
+}
+.file-picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.file-answer {
+  --tone: var(--muted);
+  border-left: 3px solid var(--tone);
+  padding-left: 12px;
+  overflow-wrap: anywhere;
+}
+.file-answer.verified {
+  --tone: var(--ok);
+}
+.file-answer.partial,
+.file-answer.stopped {
+  --tone: var(--ember);
+}
+.file-answer-state {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: var(--tone);
+}
+.file-answer dl {
+  margin: 0 0 8px;
+}
+.file-answer dt {
+  font-size: 0.8rem;
+  color: var(--gray);
+}
+.file-answer dd {
+  margin: 0 0 8px;
+  white-space: pre-wrap;
+}
+.file-answer dd.file-answer-note,
+.file-answer-note {
+  font-size: 0.8rem;
+  color: var(--gray);
+}
+.file-answer-total {
+  font-weight: 600;
+}
+.file-answer summary {
+  font-size: 0.8rem;
+  color: var(--gray);
+}

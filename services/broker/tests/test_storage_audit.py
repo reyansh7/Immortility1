@@ -103,9 +103,7 @@ def test_storage_question_stays_local_and_does_not_call_a_model(tmp_path: Path, 
         async def stop(self):
             return None
 
-    settings = Settings(
-        _env_file=None, data_dir=tmp_path / "data", laptop_tools_enabled=True
-    )
+    settings = Settings(_env_file=None, data_dir=tmp_path / "data", laptop_tools_enabled=True)
     with TestClient(create_app(settings, TOKEN, factory=lambda: UnusedModel())) as client:
         session_id = client.post("/v1/sessions", headers=AUTH).json()["id"]
         response = client.post(
@@ -212,6 +210,7 @@ def test_reveal_selects_only_a_real_file_in_downloads(tmp_path: Path, monkeypatc
     with pytest.raises(BrokerError) as escaped:
         allowed_target(tmp_path, "downloads-file", tmp_path, name=r"..\secret.txt")
     assert escaped.value.message == "That file name is not allowed."
+
     class Linked:
         name = "linked.txt"
         path = str(downloads / "linked.txt")

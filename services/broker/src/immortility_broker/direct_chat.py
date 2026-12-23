@@ -7,9 +7,36 @@ import httpx
 
 from .config import Settings
 from .contracts import BrokerError
-from .dialogue import chat_system
-from .ledger import fit_prompt
-from .providers import ModelOffer, compatible_request
+from .context_compiler import compiled_system
+from .ledger import (
+    estimate_input_tokens,
+    fit_prompt,
+    local_input_reservation,
+    prompt_byte_components,
+)
+from .providers import LOCAL_CONTEXT_TOKENS, ModelOffer, compatible_request
+
+
+def chat_plan(
+    offer: ModelOffer, content: str, history: list[dict[str, str]]
+) -> tuple[list[dict[str, Any]], int]:
+    local = offer.provider == "local"
+    original_limit = (LOCAL_CONTEXT_TOKENS - 500 - 256) * 8 // 3 if local else 12000
+    messages = fit_prompt(
+        [
+            {
+                "role": "system",
+                "content": compiled_system(offer.provider, offer.model_id, content),
+            },
+            *history,
+            {"role": "user", "content": content},
+        ],
+        [],
+        original_limit,
+    )
+    components = prompt_byte_components({"messages": messages})
+    estimate = local_input_reservation(components) if local else estimate_input_tokens(components)
+    return messages, max(1200, estimate)
 
 
 class DirectChat:
@@ -28,25 +55,18 @@ class DirectChat:
         self, content: str, history: list[dict[str, str]], role: str | None = None
     ) -> AsyncIterator[str]:
         del role
-        messages = fit_prompt(
-            [
-                {
-                    "role": "system",
-                    "content": chat_system(self.offer.provider, self.offer.model_id),
-                },
-                *history,
-                {"role": "user", "content": content},
-            ],
-            [],
-            12000,
-        )
+        messages, _ = chat_plan(self.offer, content, history)
         payload = {
             "messages": messages,
             "stream": True,
             "max_tokens": 500,
             "stream_options": {"include_usage": True},
         }
-        async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=40.0)) as client:
+        completed = truncated = False
+        # The local model is loopback only; a proxy variable must never carry its prompts.
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(20.0, read=40.0), trust_env=self.offer.provider != "local"
+        ) as client:
             request = compatible_request(client, self.settings, self.offer, payload)
             response = await client.send(request, stream=True)
             try:
@@ -65,6 +85,7 @@ class DirectChat:
                         continue
                     data = line[5:].strip()
                     if data == "[DONE]":
+                        completed = True
                         break
                     try:
                         chunk = json.loads(data)
@@ -82,9 +103,24 @@ class DirectChat:
                     for choice in chunk.get("choices") or []:
                         if not isinstance(choice, dict):
                             continue
+                        truncated = truncated or choice.get("finish_reason") == "length"
                         delta = choice.get("delta") or {}
                         text = delta.get("content")
                         if isinstance(text, str) and text:
                             yield text
             finally:
                 await response.aclose()
+        if self.stopped:
+            return
+        if not completed:
+            raise BrokerError(
+                "provider_stream_failed",
+                "Provider completion marker was missing. The reply may be incomplete.",
+                503,
+            )
+        if truncated:
+            raise BrokerError(
+                "output_limit",
+                "The reply reached its length limit and is incomplete. Ask for the rest.",
+                503,
+            )

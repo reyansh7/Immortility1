@@ -1,5 +1,6 @@
 """Test-only model fixture. It never calls a provider and is not a live model."""
 
+from collections.abc import AsyncGenerator
 import json
 import re
 from typing import Any
@@ -24,7 +25,7 @@ class SimulatedUpstream:
         self.pieces = pieces
         self._closed = False
 
-    async def aiter_bytes(self, chunk_size: int = 4096):
+    async def aiter_bytes(self, chunk_size: int = 4096) -> AsyncGenerator[bytes, None]:
         del chunk_size
         for delay, block in self.pieces:
             if self._closed:

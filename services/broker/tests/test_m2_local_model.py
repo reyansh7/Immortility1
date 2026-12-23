@@ -131,3 +131,27 @@ def test_direct_chat_streams_over_a_real_loopback_socket(tmp_path, monkeypatch):
     finally:
         server.should_exit = True
         thread.join(timeout=10)
+
+
+def test_local_reservation_covers_dense_history_without_changing_user_text(tmp_path):
+    from immortility_broker.direct_chat import chat_plan
+    from immortility_broker.ledger import local_input_reservation, fit_prompt
+
+    reg, _ = registry(tmp_path)
+    offer = reg.choose(ModelSelection(mode="local_qwen"), Requirements())
+    content = " ".join(f"event{i}=idle" for i in range(450))
+    messages, reserve = chat_plan(offer, content, [])
+    assert messages[-1]["content"] == content
+    assert 2720 <= reserve <= 4096 - 500
+    # Observed local Hermes prompt used 3254 tokens, exceeding the prior 2570 estimate.
+    assert (
+        3254
+        <= local_input_reservation(
+            {"system_bytes": 2853, "user_bytes": 6276, "message_envelope_reservation": 128}
+        )
+        <= 4000 - 64
+    )
+    with pytest.raises(BrokerError, match="context_limit"):
+        chat_plan(offer, content * 2, [])
+    with pytest.raises(BrokerError, match="context_limit"):
+        fit_prompt([{"role": "user", "content": content}], [], 1200)

@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     laptop_tools_enabled: bool = False
     pointer_control_enabled: bool = False
     workspace_tools_enabled: bool = False
+    # /v1/repairs runs one project test_*.py, unsandboxed, before and after approval.
+    repair_tests_enabled: bool = False
     project_read_enabled: bool = False
     workspace_root: Path | None = None
     # Public web research is off until the user enables the allowlisted fetcher.
@@ -63,6 +65,8 @@ class Settings(BaseSettings):
     local_model_enabled: bool = False
     local_model_id: str = "immortility-qwen3.5-4b"
     local_model_key: SecretStr = SecretStr("")
+    # Questions about ticked project files, answered locally. Development feature.
+    local_file_answers_enabled: bool = False
     # No autorun/service install. Only explicit, local read workflows may recover.
     durable_workflows_enabled: bool = False
     local_only_mode: bool = False

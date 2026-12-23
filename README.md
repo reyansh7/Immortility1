@@ -1,192 +1,213 @@
-# IMMORTILITY — Production Architecture Blueprint (v1.0)
+# IMMORTILITY
 
-**Personal, Windows-first, voice-first, multimodal, agentic desktop companion.** Hybrid holographic orb at the edge of the screen; expandable humanoid avatar and 3D command center.
+**A Windows desktop AI companion that runs on your own PC, asks before it acts, and tells you how much of an answer it actually checked.**
 
-> Status: **P0/P1 developer preview with integrated P2 local voice**, not production-ready. Hermes text streaming, history, cancellation, Windows Credential Manager, local Whisper/Piper and content-free traces are implemented. Real microphone and remaining Windows interaction/performance gates are tracked in `docs/P1_P2_VALIDATION.md`. P3–P8 remain planned. No runtime mock mode is silently enabled.
+![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0b7bd0) ![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab) ![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8) ![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue) ![Status: developer preview](https://img.shields.io/badge/status-developer%20preview-d97706)
 
-> **Architecture update (2026-11-15):** forward routing uses Hermes native capabilities and direct Gemini/Groq/NVIDIA adapters, subject to broker eligibility and zero-spend checks. OpenRouter and OmniRoute are excluded; the historical fallback gate defaults off. No direct production route is qualified yet, and on-demand local Qwen is not installed. Default cloud admission therefore remains blocked. See [current architecture constraint](docs/implementation/ARCHITECTURE_UPDATE_2026-11-15.md) and [engineering status](docs/implementation/CURRENT_STATUS.md).
+A floating orb at the edge of the screen opens into quick chat or a command center. Behind it, a local broker decides what the assistant may read, run or send. A local model can answer without anything leaving the machine.
 
-The current master prompt's consolidation rules are recorded in
-[`docs/architecture/CONSOLIDATION.md`](docs/architecture/CONSOLIDATION.md).
-Hermes stays primary; the broker stays authoritative for permissions and task
-lifecycle. OpenMausBot replaces the **planned** Grok Bot bridge after verification,
-but is not installed or enabled. Existing memory, scheduling and computer-control
-infrastructure was not migrated. See [`docs/phases/P0_AUDIT.md`](docs/phases/P0_AUDIT.md)
-for the new combined-checkout baseline and measured results.
+> **Developer preview.** It runs from a source checkout. There is no portable installer yet, and several planned modules are not built. [What works today](#what-works-today) says which is which.
 
-## Run on Windows PowerShell
+<p align="center">
+  <img src="docs/images/ask-about-files.png" width="524" alt="An answer in Immortility labelled 'Values verified, field is a best guess', showing the value, the file it came from, and a note to check the field.">
+  <br>
+  <em>An experimental feature: ask about files you tick, and see where each value came from.</em>
+</p>
 
-From the project root containing this README:
+## Contents
+
+- [What works today](#what-works-today)
+- [How it works](#how-it-works)
+- [Safety model](#safety-model)
+- [Getting started](#getting-started)
+- [Using it](#using-it)
+- [Development](#development)
+- [Project layout](#project-layout)
+- [Documentation](#documentation)
+- [Contributing and licence](#contributing-and-licence)
+
+## What works today
+
+**Verified** means run end to end on real hardware and covered by tests. **Integrated** means wired into the app and tested, with end-to-end acceptance not complete. **Mocked** means tested only against stand-ins. **Planned** means not built.
+
+| Capability | State | Notes |
+|---|---|---|
+| Permission broker: deny by default, local authentication, paid models refused | Verified | [Evidence](docs/IMPLEMENTATION_STATUS.md) |
+| Desktop app: orb, quick chat, command center | Integrated | Tauri 2, React, Three.js |
+| Chat through the Hermes agent runtime | Integrated | Local model, or a free cloud route after you allow cloud text |
+| Local model (Qwen 3.5 4B on Ollama) | Integrated, opt-in | Switched on per data folder |
+| Push-to-talk voice (local Whisper and Piper) | Integrated | No wake word, no continuous listening |
+| Read a project folder you choose | Integrated, off by default | Read-only |
+| Edit a file in that folder | Integrated, off by default | One file at a time, only after you approve; can be undone |
+| "Explain this" (text under the pointer) | Integrated, local model only | One read, shown to you before it is used |
+| Ask about files | Integrated, **experimental**, off by default | Shown working in the app; accuracy not yet measured. [Details](docs/PHASE7_INTEGRATION.md) |
+| Running project tests to repair code | Integrated, off by default | Runs your code without a sandbox |
+| Cloud provider adapters (Gemini, Groq, NVIDIA) | Mocked | Each needs an account and price check before live use |
+| Browser automation, computer use, coding agents | Planned | See the [roadmap](docs/blueprint/03_ROADMAP.md) |
+
+Desktop acceptance is still open: dragging, the tray, multiple monitors and high-DPI scaling have not been checked by hand.
+
+## How it works
+
+```mermaid
+flowchart LR
+    UI["Desktop app<br/>(Tauri + React)"] -->|"loopback, authenticated"| B
+    subgraph PC["Your PC"]
+        B["Broker (Python)<br/>permissions, consent,<br/>secrets, history"]
+        B --> H["Hermes agent runtime<br/>(isolated gateway)"]
+        H -->|"inference through the broker"| B
+        B --> M["Local model<br/>(Ollama)"]
+        H -.->|"only tools the broker grants"| T["Project files,<br/>local tools"]
+    end
+    B -.->|"only if you allow it,<br/>free tiers only"| C["Cloud model"]
+```
+
+- **The app** draws the interface. It holds no API keys and cannot reach files or models by itself.
+- **The broker** listens only on your machine. It owns every permission, consent check, secret and saved conversation.
+- **Hermes** is the agent that plans and calls tools. It runs in an isolated gateway with its built-in terminal, file-writing, browser and code-execution tools switched off.
+- **The model** is local by choice. A cloud model is used only when you allow cloud chat.
+
+### Ask about files
+
+Tick up to four `.txt` or `.json` files and ask a plain question. The model only chooses *which fields* the question means; the broker reads the values through one gated read tool, checks them and does any comparison or sum itself. Every answer carries one of these labels:
+
+| Label | What it means |
+|---|---|
+| Verified | A plain lookup, and your question names the field |
+| Values verified, check the working | The values came from the files; which calculation to apply was the model's reading |
+| Values verified, field is a best guess | The values came from the files; the model picked the field by meaning |
+| Partly verified | Something could not be read or worked out |
+| Which one do you mean? / Not found / Cannot check this | No value is given |
+
+A label says how the value was obtained, not that your question was understood. Check the file and field it shows.
+
+## Safety model
+
+- **Deny by default.** Tools, folders, screen reads and the microphone are off until you turn them on.
+- **Approval before writing.** A file change is shown first and applied only if you approve it.
+- **Untrusted input stays data.** Text from files, web pages, model replies and tool results cannot grant a permission.
+- **No paid inference.** `ALLOW_PAID_INFERENCE=false`; unverified prices and model IDs are refused.
+- **A global Stop** (Ctrl+Shift+Escape, or the tray) cancels work and audio.
+
+Known gaps: conversation history is stored as plain text on your PC, and there is no sandbox for running project code. See [SECURITY.md](SECURITY.md).
+
+## Getting started
+
+### You need
+
+| | |
+|---|---|
+| Windows 10 or 11 | with WebView2 and a Windows SDK |
+| [Python 3.13](https://www.python.org/) and [uv](https://docs.astral.sh/uv/) | |
+| [Node.js 22](https://nodejs.org/) and [pnpm 10](https://pnpm.io/) | |
+| [Rust](https://rustup.rs/) (MSVC toolchain) | |
+| [Hermes Agent](https://github.com/NousResearch/hermes-agent) | installed from source, at the reviewed revision in `.env.example` |
+| [Ollama](https://ollama.com/) and an NVIDIA GPU | optional, for the local model |
+
+### Install and run
 
 ```powershell
-Set-Location 'C:\Users\reyan\OneDrive\Desktop\IMMORTILITY'
+git clone https://github.com/reyansh7/Immortility1.git
+cd Immortility1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\doctor.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\bootstrap-dev.ps1
-# Edit .env locally if no key is configured. Never paste keys into chat or source files.
 notepad .env
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1
+```
+
+`doctor.ps1` reports what is missing. `bootstrap-dev.ps1` installs locked packages inside the folder and creates `.env` if there is none; it never installs system tools. If Hermes is not in its default folder, set `HERMES_SOURCE` in `.env`. Never paste keys into chat or source files.
+
+The app starts its own broker and Hermes gateway, so **do not start your normal Hermes gateway**.
+
+To get an `immortility` command in new terminals:
+
+```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-command.ps1
 ```
 
-After that install, open a new Command Prompt or PowerShell window:
-
-| Command | Behavior |
+| Command | Behaviour |
 |---|---|
-| `immortility` | On AC power, render on the high-performance GPU. On battery, use the power-saving GPU. |
-| `immortility -performance` | High-performance GPU and a 60 fps interaction cap. `-gpu` is the same choice. |
-| `immortility -balanced` | Power-saving GPU and a lower idle frame rate. |
-| `immortility -battery` | Power-saving GPU, lower resolution, and the lowest idle frame rate. |
-| `immortility -headless` | Local background runtime only. No 3D window and no cloud model calls. |
+| `immortility` | High-performance GPU on mains power, power-saving GPU on battery |
+| `immortility -performance` (or `-gpu`) | High-performance GPU, up to 60 fps |
+| `immortility -balanced` | Power-saving GPU, lower idle frame rate |
+| `immortility -battery` | Lowest resolution and idle frame rate |
+| `immortility -headless` | Background runtime only: no window, no cloud calls |
 
-The graphics choice is applied to Immortility's own executable and to the WebView2
-process it starts. It does not change the GPU preference of other applications.
-An adapter change applies at the next cold start; an already open window is only
-brought forward. Leave the desktop launch window open; closing it stops that app.
+### Optional: local model
 
-`ExecutionPolicy Bypass` applies only to that PowerShell process; it does not change
-the machine execution policy. `bootstrap-dev.ps1` installs locked packages locally,
-creates `.env` only if absent, and never installs system tools. `dev-env.ps1` detects
-MSVC and the optional repo-local Rust toolchain. A Windows 10/11 SDK and WebView2
-are required. The native shell starts its own loopback broker and isolated Hermes
-gateway; **do not separately start your normal Hermes gateway**.
+With Ollama running, fetch the base model (about 3.3 GB) and build the one the app expects:
 
-Specialists stay off until Settings enables them. A short question still uses one Hermes
-call. A bugfix uses the coding specialist only when that checkbox is on. Workspace
-edits stay off until you choose a folder. Immortility can then read that folder, propose
-one file replacement, and write it only after you approve. Approved Python tests are
-not run: no Windows isolation boundary is verified, so untrusted code execution stays
-disabled. A completed edit can be restored from the saved previous text. Wikipedia
-research and the local arithmetic MCP server stay off until their Settings checkboxes
-are enabled. Qwen speech and computer use stay off.
+```powershell
+ollama pull qwen3.5:4b-q4_K_M
+```
 
-The first launch is a floating orb. Click to expand; use the move handle to drag;
-Escape collapses; Ctrl+Shift+Space opens chat; Ctrl+Shift+Escape or the tray's Stop
-action cancels work. Allow cloud text in the chat before sending. Settings shows
-provider gates, audio devices and local voice controls. Screen capture and agent tools
-remain disabled. Microphone consent starts off; hold push-to-talk to record, release
-to transcribe. Without cloud-text consent, the transcript fills the composer for
-review. Raw audio is never uploaded by this implementation. Stop voice, the tray
-Stop action and Ctrl+Shift+Escape interrupt local audio as well as the agent turn.
+```powershell
+ollama create immortility-qwen3.5-4b -f config\local-model.Modelfile
+```
 
-The optional voice dependencies are installed by bootstrap. Download the pinned
-public speech models once (no API key or microphone access):
+Then create `%LOCALAPPDATA%\Immortility\local-model.json` containing `{"enabled": true, "model": "immortility-qwen3.5-4b"}`, restart the app and choose **Local Qwen** in Settings. More in [How to talk to Immortility](docs/HOW_TO_TALK_TO_IMMORTILITY.md).
+
+"Ask about files" also requires the model's digest to match the one it was tested with. A model built with another Ollama version, or from an updated base tag, may be refused; this has not been tried on a second machine.
+
+### Optional: voice
+
+Download the speech models once (no key or microphone access needed):
 
 ```powershell
 .\.venv\Scripts\python.exe .\scripts\prepare-voice.py
 ```
 
-Select LJ or Joe in Settings for the Piper implementation verified in this chat.
-Use Read aloud on a completed response. Speech speed, volume, language, device and
-voice-response length are configurable. Continuous listening and wake words stay off.
+## Using it
 
-An optional local **INFERNAL** voice now supports Kokoro American Onyx, restrained
-metallic processing and conversational timing. The user selected the subtler A
-audition; defaults remain unchanged and `INFERNAL_VOICE_ENABLED=false`. See the
-[voice refinement evidence and opt-in commands](docs/research/INFERNAL_VOICE_REFINEMENT.md)
-for preserved A/B previews, real Windows playback/Stop results, licenses and
-remaining acceptance gates. Qwen remains disabled.
+- Click the orb to expand it, drag it by the move handle, press **Escape** to collapse.
+- **Ctrl+Shift+Space** opens chat. **Ctrl+Shift+Escape** stops everything.
+- Allow cloud text in the chat before sending, or choose **Local Qwen** in Settings to keep it on your PC.
+- Hold push-to-talk to speak. Raw audio is never uploaded.
+- Specialist agents and workspace edits stay off until you enable them in Settings.
 
-The user-approved **Mechanical reference** voice now uses an isolated local XTTS
-runtime through the broker, with background prewarming, sentence prefetch and
-actual playback-energy face animation. On this PC the reference feature is
-enabled; choose **IMMORTILITY · Mechanical reference** in Settings and enable
-**Speak assistant replies** after restarting the updated app. It is English-only
-in this slice and its model/output license is non-commercial. See
-[reference voice evaluation and measured runtime](docs/research/REFERENCE_VOICE_EVALUATION.md).
-
-The historical checked route was **Hermes → local inference guard → OpenRouter
-`openrouter/free`**; it is retained for evidence and compatibility fixtures and is
-disabled by default under the new architecture. Direct Gemini, Groq and NVIDIA
-adapters remain blocked pending concrete model/account/tool-call qualification. Paid inference,
-agent tools, model training, screen capture and OS automation remain blocked. Local
-Whisper/Piper inference requires no cloud speech subscription.
-
-## Face and dashboard
-
-The animated robotic face (`apps/desktop/public/models/immortility-face.glb`), its Blender
-pipeline, animation controls and the GSAP dashboard are documented in
-[`docs/visual/FACE_AND_DASHBOARD.md`](docs/visual/FACE_AND_DASHBOARD.md).
-
-## Validate and build
+## Development
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1
-.\.venv\Scripts\python.exe .\scripts\smoke-hermes.py --offline
-.\.venv\Scripts\python.exe .\scripts\smoke-hermes.py --offline --adversarial
-.\.venv\Scripts\python.exe .\scripts\smoke-hermes.py --offline --cancel
-# Real local speech fixture + optional synthetic speaker playback (never microphone):
-.\.venv\Scripts\python.exe .\scripts\verify-voice.py --play
-# Opt-in cloud smoke: fixed prompt; key from Credential Manager or ignored .env.
-.\.venv\Scripts\python.exe .\scripts\smoke-hermes.py
-.\.venv\Scripts\python.exe .\scripts\check-secret-isolation.py
-powershell -NoProfile -ExecutionPolicy Bypass -Command ". .\scripts\dev-env.ps1; pnpm.cmd desktop:build"
 ```
 
-The offline smoke uses **real Hermes and a fake inference provider**, explicitly
-labeled. The ordinary tests use deterministic fake Hermes/provider adapters and
-do not access cloud APIs. The real smoke must be invoked separately. A browser-only
-Vite preview cannot access the native supervisor and reports disconnected honestly.
+This runs the blueprint and contract checks, broker tests, Ruff, mypy, TypeScript, ESLint, Prettier, UI tests and the frontend build. Tests use fake model and agent adapters and call no cloud service.
 
-The developer binary depends on this checkout, `.venv`, and the reviewed Hermes
-source install. It is not a portable installer. Private native runtime state lives
-under `%LOCALAPPDATA%\Immortility`; direct broker development uses ignored `data/dev`.
-Conversation text is local plaintext SQLite; encryption and history export/deletion
-UI are not yet implemented. Credentials load from current-user
-Windows Credential Manager, with ignored `.env` as a development fallback. To migrate
-an existing key safely, use Settings or run:
+| Task | Command |
+|---|---|
+| Offline run with the real Hermes and a fake model | `.\.venv\Scripts\python.exe .\scripts\smoke-hermes.py --offline` |
+| Benchmark with a scripted model | `.\.venv\Scripts\python.exe -m benchmarks run --mode mock --repeat 3` |
+| Desktop build | `. .\scripts\dev-env.ps1; pnpm desktop:build` |
 
-```powershell
-.\.venv\Scripts\python.exe .\scripts\migrate-secrets.py
+Some tests need optional local runtimes (`ffmpeg`, the MCP and report environments) and fail or skip without them. [CONTRIBUTING.md](CONTRIBUTING.md) explains the workflow.
+
+## Project layout
+
+```text
+apps/desktop/          Desktop app: React interface and the Tauri (Rust) shell
+services/broker/       The broker: permissions, tools, routing, history
+services/tts/          Local speech output
+integrations/          Optional runtimes kept in their own environments
+packages/contracts/    Shared JSON schemas
+benchmarks/            Immortility Bench and experiment harnesses
+scripts/               Setup, checks and verification
+docs/                  Design, status and evidence
 ```
 
-Migration writes and verifies the vault before atomically removing only the provider
-key from `.env`. The frontend has no secret-reading endpoint. See
-`docs/P1_P2_VALIDATION.md` for the scoped tests and remaining gates. Newer Qwen
-voice-cloning code is now included in the P0 audit. Its isolated environment has
-unresolved dependency advisories, so `EXPERIMENTAL_QWEN_TTS=false` by default.
-Piper LJ/Joe and text chat remain available; profiles/recordings are preserved.
+Other folders under `apps/`, `services/`, `packages/` and `integrations/` are empty placeholders for planned modules.
 
-The follow-up [Qwen security report](docs/security/QWEN_REMEDIATION.md) records all
-52 original advisories, applicability and patch conflicts. A separate candidate
-update passed CPU profile tests but still fails security acceptance; it is not
-enabled or promoted. No re-cloning or audio upload was performed.
+## Documentation
 
-See `docs/IMPLEMENTATION_STATUS.md` for evidence and remaining release gates, `docs/VOICE_CLONING.md` for the opt-in local cloned voice, and
-`docs/research/EVOLUTION_DIRECTION.md` for the analyzed self-learning roadmap.
+Start with the [documentation index](docs/README.md). The most useful entry points:
 
-## Start here (in order)
-1. `docs/blueprint/00_PRODUCT_VISION.md` — end-state, actual examples, scope and non-goals.
-2. `docs/blueprint/01_SYSTEM_ARCHITECTURE.md` — Windows architecture and data flows.
-3. `docs/blueprint/02_TECH_STACK.md` — selected and optional libraries, GitHub references.
-4. `docs/blueprint/03_ROADMAP.md` — ordered milestones and acceptance criteria.
-5. `docs/blueprint/04_BEHAVIOR_AND_UX.md` — orb, avatar, voice, workflow behaviors.
-6. `docs/blueprint/05_SECURITY_AND_PERMISSIONS.md` — hard security boundaries.
-7. `docs/blueprint/06_PERFORMANCE_AND_RELIABILITY.md` — measurable targets.
-8. `docs/blueprint/07_MODEL_ROUTING_AND_COST.md` — Gemini/Groq/OpenRouter, Cursor, Grok Bot.
-9. `docs/blueprint/08_INTEGRATION_CONTRACTS.md` — message, tool, task, approval contracts.
-10. `docs/blueprint/09_ACCEPTANCE_AND_TEST_PLAN.md` — objective definition of done.
-11. `docs/blueprint/10_WINDOWS_SETUP.md` — installation and development steps.
-12. `docs/blueprint/11_OPERATIONS_AND_RELEASES.md` — upgrades, recovery and telemetry.
-13. `docs/blueprint/12_EXTERNAL_REPOSITORIES.md` — projects to reuse and review.
-14. `docs/blueprint/13_CAPABILITY_MATRIX.md` — comprehensive feature inventory.
-15. `docs/blueprint/14_DECISIONS_AND_ASSUMPTIONS.md` — ADRs, known unknowns.
-16. `docs/blueprint/TARGET_REPOSITORY_TREE.md` — complete end-state folder structure.
+- [Product vision](docs/blueprint/00_PRODUCT_VISION.md) and [system architecture](docs/blueprint/01_SYSTEM_ARCHITECTURE.md)
+- [Security and permissions](docs/blueprint/05_SECURITY_AND_PERMISSIONS.md)
+- [Implementation status](docs/IMPLEMENTATION_STATUS.md)
 
-## Give to your coding agent
-Paste **`prompts/START_CODING_WITH_CURSOR.md`** into Cursor (or another coding agent) *from the root of this repository*. The prompt explicitly asks for Phase 0 + Phase 1 only. Don't ask it to generate every future module simultaneously.
+## Contributing and licence
 
-## Current credentials
-You already have **Gemini API, Groq API, OpenRouter API, NVIDIA API** access, **Cursor Pro** and **Grok Bot** access. Place keys in an ignored local `.env` or native credential store. Never paste secrets in tickets, logs, prompts or screenshots. Chat uses only the verified free OpenRouter route; Gemini, Groq and NVIDIA keys stay stored and are not chat routes.
+Pull requests are welcome, and each one is reviewed before it is merged. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Principles
-- Windows-native initially; optional remote control later; offline-tolerant when appropriate.
-- Use Hermes as primary agent runtime through an official protocol; do not fork it lightly.
-- Use built-in provider routing first; add LiteLLM only if needed, to avoid redundant proxies.
-- Let Cursor perform coding through its official CLI after explicit workspace approval.
-- Use OpenMausBot for future specialist teams after the broker-mediated execution contract is verified; keep the older Grok Bot integration plan superseded without altering unrelated accounts.
-- No autonomous destructive actions, screen recording or arbitrary script execution by default.
-- No unverified paid API calls; hard budget ceiling of zero additional dollars.
-- Don't confuse a visual demo with a functional agent. End-to-end tests determine readiness.
+IMMORTILITY is licensed under the [Apache License 2.0](LICENSE). You may use, change and share it, including commercially, if you follow the licence's conditions, such as keeping its notices.
 
-## Sources and provenance
-`docs/blueprint/12_EXTERNAL_REPOSITORIES.md` includes upstream official documentation URLs. Library versions, licenses, provider quotas and API surfaces must be reverified and pinned during implementation.
+The licence does not cover everything in this repository: the Ultron 3D model, its textures and what is derived from them are excluded. Dependencies and models keep their own terms, and some voices are for non-commercial use only. See [NOTICE](NOTICE).

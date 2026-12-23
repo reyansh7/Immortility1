@@ -124,6 +124,11 @@ def test_smooth_move_reaches_target():
     assert result["reached"] and len(fake.sets) == 10 and fake.sets[-1] == (800, 600)
 
 
+def test_incomplete_pointer_receipt_cannot_claim_success():
+    with pytest.raises(ValueError, match="coordinates"):
+        describe({"reached": True, "final": [12]})
+
+
 def test_corner_failsafe_refuses_to_start():
     fake = FakeBackend(start=(-1920, 0))
     result = move_cursor(MoveCursorRequest(x=500, y=500), lambda: False, fake)

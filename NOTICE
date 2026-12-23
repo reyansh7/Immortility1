@@ -1,0 +1,27 @@
+IMMORTILITY
+Copyright 2026 reyansh7
+
+Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+
+Not covered by that licence
+---------------------------
+
+No permission to use the following is granted by this project:
+
+- source/ultron.glb and textures/Ultron_Prime_*.png: a model and textures of
+  Ultron, a Marvel character. Their origin and licence are not recorded.
+- Anything derived from them, including the models and images in
+  apps/desktop/public/models/, and renders or screenshots under docs/ that show
+  the model.
+
+
+Third-party material
+--------------------
+
+- integrations/qwen-headless/reviewed-source.patch modifies Qwen3-TTS,
+  Copyright 2026 Alibaba Qwen team, Apache License 2.0.
+- Dependencies and models are downloaded separately and keep their own licences.
+  The optional voice extra installs Piper (piper-tts), which is GPL-3.0-or-later:
+  check its terms before distributing a build that includes it.
+- Some voice models allow non-commercial use only.

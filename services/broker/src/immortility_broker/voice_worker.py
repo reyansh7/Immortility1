@@ -196,6 +196,7 @@ def speak(options: dict[str, Any], render: bool = False) -> None:
     import numpy as np
     import sounddevice as sd
 
+    started = time.monotonic()
     text = str(options["text"])[:6000]
     infernal = options.get("voice") == "infernal"
     if infernal:
@@ -214,8 +215,12 @@ def speak(options: dict[str, Any], render: bool = False) -> None:
         generated = tts.chunks(text)
     if render:
         with wave.open(options["path"], "wb") as output:
+            first_buffer_ms = None
+            chunk_count = 0
+            dsp_ms = 0.0
             format_seen = None
             for render_chunk in generated:
+                dsp_ms += float(getattr(render_chunk, "processing_ms", 0))
                 current_format = (render_chunk.sample_channels, render_chunk.sample_rate)
                 if format_seen is None:
                     output.setnchannels(current_format[0])
@@ -224,8 +229,17 @@ def speak(options: dict[str, Any], render: bool = False) -> None:
                     format_seen = current_format
                 elif current_format != format_seen:
                     raise ValueError("inconsistent_audio_format")
+                if render_chunk.audio_int16_bytes:
+                    if first_buffer_ms is None:
+                        first_buffer_ms = round((time.monotonic() - started) * 1000, 2)
+                    chunk_count += 1
                 output.writeframes(render_chunk.audio_int16_bytes)
-        emit("done")
+        emit(
+            "done",
+            first_buffer_ms=first_buffer_ms,
+            chunk_count=chunk_count,
+            dsp_ms=round(dsp_ms, 2),
+        )
         return
     chunks: queue.Queue[Any] = queue.Queue(maxsize=3)
 

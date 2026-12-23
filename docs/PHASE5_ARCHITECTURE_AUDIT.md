@@ -1,0 +1,20 @@
+# Phase 5 architecture audit
+
+[Phase 3](PHASE3_INTELLIGENCE.md) matched direct, broker and Hermes at 93/150 each, with native broker 43 and native Hermes 72. [Autonomy](PHASE3_AUTONOMY.md) separated outcome from policy. [Phase 4](PHASE4_EXECUTION_AND_LEARNING_RESULTS.md) documents placement confounding. [4C](PHASE4C_REVIEW.md) and [4D](PHASE4D_REVIEW.md) document missing semantic transfer and the denial-scoring correction. Rechecked representative local raw records and 4D hashes. These panels are historical diagnostics.
+
+| Component | Purpose | Measured benefit | Cost | Failure and smallest hypothesis | Disposition |
+|---|---|---|---|---|---|
+| Direct generation | Reference | 4B 11/16, 2B 8/16 | One call | 4B declined three and proposed two invalid plans. No demonstrated room for blanket shortening | Retain |
+| Compiler | Closed grammar | 5/16 here, 58/64 on the older panel | No inference | Coverage depends on wording and domain | Isolate |
+| Grounded loop | Observe after each action | 4B 7/16, 2B 0 | Multiple generations | Errors can compound. Different interfaces preclude causal attribution | Isolate |
+| Menus | Constrain plan syntax | Coverage 14/16 | Enumeration, prompt context, 140 pairwise calls per model on eight tasks | Both role assignments pruned. 4B ID answers changed on 8/8 reordered trials. Position and opaque bindings are plausible factors | Deprecate as default |
+| Experience | Correct decisions | Literal 2B 2 to 6, 4B 5 to 6 | 32 training calls each | Tie-breaking concentrated 17/24 on one pair. All four 2B gains shortened actions, but one also changed move to copy. Stopping alone cannot explain it | Test separately |
+| Inference compiler | Admit safe model input | Matched historical scores equal | Native settings, context and output caps differ | Provider adapter drops seed and temperature. System and template effects remain confounded | Retain, measure actual wire |
+| Hermes plus MCP | Plan, execute and respond | Historical tool-free inference only for this comparison | Cold start, schema and relay | Fixed clock, multiply and outline prompt contradicts per-task read schema | Simplify only in read fixture |
+| Capability gateway | Authorization, canonical paths and execution | Both scripted 4D modes passed 4/4 | Grant, policy and file checks | Valid receipt cannot establish user intent. Version drift and loss of scope after compaction | Keep checks, verify before delivery |
+
+## Route and review boundaries
+
+Task admission in app.py submit path populates allowed capabilities. Explicit project.read.v1 avoids auto-admitting outline and search. Engine.execute bypasses DirectChat for tools. GatewayRuntime.run binds a per-task marker and WarmGateway.run creates a Hermes run. The gateway calls the broker inference endpoint. policy.inference_payload rebuilds tool schemas, providers.compatible_request constructs the local request. The stream validator authorizes the exact capability and argument digest. The reviewed integrations/mcp-standard/agent_bridge.py calls the broker. agent_tool consumes the relay authorization and any mandatory approval before gateway.issue and invoke. project_inspection.read binds scope, resolves a safe file and returns a digest. Tool results flow back to Hermes through MCP. The existing broker streams deltas before ground_project_answer, a heuristic. An exact answer experiment must withhold those deltas and verify the full result before release.
+
+The architecture and dependencies reviewers identified different advertised and admitted tool sets. The security reviewer identified the shared gateway key, rebinding of the root at invocation and unknown cancellation before a run ID. Use new credentials per read task, no fallback, fresh DB and home, snapshot checks and terminal cancellation evidence. The methods reviewer traced the four improvements and the label and length confounds. Preserve the strongest simple baseline. No redundant model-based verification. No change to authority from a prompt or previous experience.

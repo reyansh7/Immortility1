@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 import time
 
 import pytest
@@ -15,6 +16,29 @@ from immortility_broker.config import Settings
 from immortility_broker.contracts import BrokerError, TaskRequest
 from immortility_broker.standard_mcp import sdk_request
 from immortility_broker.store import Store
+
+
+def test_checkout_matches_reviewed_mcp_manifest():
+    from immortility_broker.standard_mcp import reviewed_agent_bridge
+
+    python, bridge = reviewed_agent_bridge()
+    assert python.is_file() and bridge.is_file()
+
+
+async def test_missing_scratch_is_created(tmp_path, monkeypatch):
+    from immortility_broker import standard_mcp
+
+    monkeypatch.setattr(standard_mcp, "ROOT", tmp_path)
+    monkeypatch.setattr(standard_mcp, "reviewed_runtime", lambda: tmp_path / "unused")
+
+    async def probe(*args, cwd, **kwargs):
+        assert (tmp_path / ".cache").samefile(Path(cwd).parent)
+        raise RuntimeError("reached spawn")
+
+    monkeypatch.setattr(standard_mcp, "spawn_owned", probe)
+    with pytest.raises(RuntimeError, match="reached spawn"):
+        await sdk_request("discover", enabled=True)
+    assert not list((tmp_path / ".cache").iterdir())
 
 
 async def test_real_official_sdk_stdio_discovery_and_call():

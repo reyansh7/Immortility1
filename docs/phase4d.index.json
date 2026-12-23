@@ -1,0 +1,115 @@
+{
+  "phase": "4D",
+  "scope": "public development only",
+  "code_commit": "41be996586d068af19635fe87a67b45b45a4ab58",
+  "protocol": "49bdc4c",
+  "pilot": "078338a",
+  "revision_protocol": "36d8088",
+  "revision": "78f6a27",
+  "corrected_replay": "42f3145",
+  "tests": {
+    "passed": 1185,
+    "warnings": 1,
+    "seconds": 213.18,
+    "focus": 36,
+    "paired_memory": 12
+  },
+  "decisions": {
+    "semantic_discrimination": "NO-GO",
+    "candidate_generation": "GO",
+    "experience_conditioned_ranking": "NO-GO",
+    "held_wording_transfer": "NO-GO",
+    "continual_learning": "BLOCKED",
+    "small_model_amplification": "BLOCKED",
+    "hermes_integration": "BLOCKED",
+    "standalone_hermes": "BLOCKED",
+    "production": "NO-GO",
+    "independent_generalization": "BLOCKED"
+  },
+  "local_raw_bytes": {
+    "benchmarks/results/p4c-decision-qwen3.5-1797620869131790600.jsonl": {
+      "sha256": "14aa0666ecdf88b929160dc2e8c508e9d9ba9cc26ad1e90a931b2fb3608ed5d7",
+      "study": "corrected",
+      "records": 296,
+      "model": "qwen3.5:2b-q4_K_M",
+      "model_sha256": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+      "cost": {
+        "tokens": 91623,
+        "calls": 418,
+        "ms": 90276.725
+      }
+    },
+    "benchmarks/results/p4c-decision-immortility-qwen3.5-4b-1797620971257060800.jsonl": {
+      "sha256": "f0efc38b9c738174eda0c1e9dac38f01819fe0489a088d1a6825c3618605a0cc",
+      "study": "corrected",
+      "records": 296,
+      "model": "immortility-qwen3.5-4b:latest",
+      "model_sha256": "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6",
+      "cost": {
+        "tokens": 79855,
+        "calls": 383,
+        "ms": 145169.846
+      }
+    },
+    "benchmarks/results/p4c-literal-qwen3.5-1797677856773988900.jsonl": {
+      "sha256": "4a7a0dce2ef499a5de4ed2921ddf35f5999f8c4e1a327c58c9de498fe794ea88",
+      "study": "revision",
+      "records": 64,
+      "model": "qwen3.5:2b-q4_K_M",
+      "model_sha256": "1e2d21a4f03ab9e4a9c1976a4b7e88f21de61d65f2c5485d8fde8942be73f1e7",
+      "cost": {
+        "tokens": 18296,
+        "calls": 64,
+        "ms": 13920.954
+      }
+    },
+    "benchmarks/results/p4c-literal-immortility-qwen3.5-4b-1797677893750468000.jsonl": {
+      "sha256": "4f4278514d77e31ee5d4e729298f1bd10906852d8dd7592b07bea2eb3ecb4ed3",
+      "study": "revision",
+      "records": 64,
+      "model": "immortility-qwen3.5-4b:latest",
+      "model_sha256": "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6",
+      "cost": {
+        "tokens": 18106,
+        "calls": 64,
+        "ms": 22261.89
+      }
+    },
+    "benchmarks/results/p4d-broker.json": {
+      "sha256": "8fb9725274d5194de19c1632c2a5f2d3cb226905b72ac8bbef4a09779ed7b5b0"
+    },
+    "benchmarks/results/p4d-regression.txt": {
+      "sha256": "ea9bfcb787e0a7f857e87ac59f32da47ae0ff82d3fa0c8817436414c6de86b5d"
+    }
+  },
+  "tracked_sha256_lf": {
+    "benchmarks/p4d_audit.py": "abebecc28628d2eb176c994ea0d3816fc5139b76c487ccec5a027bb14582abaa",
+    "benchmarks/p4d_broker.py": "c716587cf6f596c53f02a9dc5b6558059b787d9c9ea21053509beee5ee5e64b9",
+    "benchmarks/p4d_confirm.py": "0f522b3d2a2fca8277f8c6d2c9ef77a25b80cbdf9ba034b7581bf4d70b45cd05",
+    "benchmarks/p4d_core.py": "a88c26bfb44bb7261aca2d1073f5ac4133bc39216724dcecf84b005abe13373e",
+    "benchmarks/p4d_dev.py": "de3f4192d47f92e204fccc2fc1d1e111467c3fec1b8eff91e68251cb5420974f",
+    "benchmarks/p4d_pilot.py": "1c468a7664e35b638ecf189f2928be02e32c98aab8bfca0a2a59a214ac6005d4",
+    "benchmarks/p4d_rank.py": "bf881a88ad6aab2cc2ae0882da0bafe435f9a7887e51975297511713e3133ae2",
+    "benchmarks/p4d_revision.py": "c2a8f71f1001c31c7a3937f33ff3927d6ee5e80dc1baad89c2c4c9b386471eb7",
+    "benchmarks/tests/test_p4d_audit.py": "c37c162a62cd6e7e497b53ecfe1a66c2866d9b1a2dfaea1e74bfd4ad07d59dbe",
+    "benchmarks/tests/test_p4d_broker.py": "e0754166727c54b5930083a1f6fc9caec15effc927e3850568ee4908a16f4a96",
+    "benchmarks/tests/test_p4d_confirm.py": "150adf68c44f4b9c265e31ca3e7af3c76bddfc5f4343b2764f97a91d129bf9d5",
+    "benchmarks/tests/test_p4d_core.py": "a6281c7a7b4379683bd786acab3bce07dcaf3bbc5f7aaf64291f1a1a1286d474",
+    "benchmarks/tests/test_p4d_pilot.py": "013733726b628aa329949ecacaa5ce48bdc8df753ea1d1b8a8c713172451d831",
+    "benchmarks/tests/test_p4d_rank.py": "5eeb29196dfefe680926a723858a3d0d37ef9bc014210b82db92f0c8d72e9310",
+    "benchmarks/tests/test_p4d_revision.py": "af4409d2f36e63eaeabaa0f00a3fd0440a3baab4132bb7537d2a4910730cd0da",
+    "docs/phase4d.corrected.json": "90f8db44261888257031db343ebadb1c7d9f9aec33a46e4dc521be77d039cfd3",
+    "docs/phase4d.evidence.json": "7271a27f4b93a50571041f132bb9503e7d966e92d10e4cd361527084e166ce21",
+    "docs/phase4d.revision.json": "2bd83a929429db8aafe623a39ea0fdb8d09b179b45097fd2eb0a10346564eaf7",
+    "docs/phase4d.schema.json": "60a30c4faf5f00743ff5fb1a9973a1a893d25919de983dc91df237f3cfa9efc8",
+    "docs/PHASE4D_ARCHITECTURE.md": "c7e31bb9640b8c1426a679683f14284dba83fa1bfef611a85143a91963eb77f2",
+    "docs/PHASE4D_CONFIRMATION.md": "d8fe47a06bdae4120085a194e2238ce810710d6f3fc588323bb467b05a86f192",
+    "docs/PHASE4D_EXPERIENCE_RESULTS.md": "e43592473cb71336f8ab121ef62e69f8ebd24732ca81e6e556488cb04a6e7329",
+    "docs/PHASE4D_FAILURE_ANALYSIS.md": "981a0a0f0eaeac22fb1fb2f13b3e351d25fa1e62b288150e6bccb3edb1378468",
+    "docs/PHASE4D_HERMES_INTEGRATION.md": "062192b00b2c7127f71b5b14288b96198422a35ede9d05a34e0d9cbae9d69e63",
+    "docs/PHASE4D_PROTOCOL.md": "15f02d398deab5db157e954a4944cf611dc44972a5406cb731686fa263a17439",
+    "docs/PHASE4D_REVIEW.md": "e8b8cae94e24c858de7a6780f554d712eef6e1da1c426fa48023ffbc7cdca78a",
+    "docs/PHASE4D_SEMANTIC_RESULTS.md": "34b21cf78ae801bf78626bbab34cea94a87fb9cae6b6e85755173678d88b713b",
+    "docs/PHASE4D_VERIFICATION.md": "aadead1bdca735b20bd103fdcea95afd359ad7b667d57d4ec3d7369e18931fea"
+  }
+}

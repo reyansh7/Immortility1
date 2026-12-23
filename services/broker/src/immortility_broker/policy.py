@@ -77,14 +77,11 @@ def inference_payload(
     if tools and not approved_capabilities:
         from .agent_bridge import TOOL_NAME
 
-        bridge_only = (
-            isinstance(tools, list)
-            and all(
-                isinstance(tool, dict)
-                and tool.get("type") == "function"
-                and (tool.get("function") or {}).get("name") == TOOL_NAME
-                for tool in tools
-            )
+        bridge_only = isinstance(tools, list) and all(
+            isinstance(tool, dict)
+            and tool.get("type") == "function"
+            and (tool.get("function") or {}).get("name") == TOOL_NAME
+            for tool in tools
         )
         if approved_capabilities is not None and bridge_only:
             body = {key: value for key, value in body.items() if key != "tools"}
@@ -121,31 +118,33 @@ def inference_payload(
             raise BrokerError("tool_denied", "Only the reviewed broker bridge is available.", 403)
         from .agent_bridge import capability_input
 
-        argument_guide = "Approved execute arguments: " + "; ".join(
-            name
-            + " fields="
-            + (
-                ",".join(sorted(capability_input(name).model_json_schema().get("properties", {})))
-                or "none"
+        argument_guide = (
+            "Approved execute arguments: "
+            + "; ".join(
+                name
+                + " fields="
+                + (
+                    ",".join(
+                        sorted(capability_input(name).model_json_schema().get("properties", {}))
+                    )
+                    or "none"
+                )
+                for name in approved_capabilities
             )
-            for name in approved_capabilities
-        ) + ". JSON numbers only for integers. No extra fields.\n\n"
+            + ". JSON numbers only for integers. No extra fields.\n\n"
+        )
         # Rebuild schemas from trusted broker code; never forward arbitrary definitions.
         clean = bridge_messages(messages, approved_capabilities, compact_results=typed_tools)
         noted = False
         for index, message in enumerate(clean):
             if message["role"] == "system":
-                rendered = inference_payload({"model": MODEL, "messages": [message]})["messages"][
-                    0
-                ]
+                rendered = inference_payload({"model": MODEL, "messages": [message]})["messages"][0]
                 if not noted:
                     rendered = {
                         **rendered,
                         "content": (
                             "The only callable function is execute. "
-                            "Copy that name exactly.\n"
-                            + argument_guide
-                            + rendered["content"]
+                            "Copy that name exactly.\n" + argument_guide + rendered["content"]
                         ),
                     }
                     noted = True

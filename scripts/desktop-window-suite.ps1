@@ -16,16 +16,13 @@ param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [string]$Canary = "$env:LOCALAPPDATA\Immortility\canary-0232-m15",
     [string]$Python = "",
-    [int]$ApprovalTtl = 45,
-    # M2/P0 hardening: an attended run is never reported as a clean 18/18.
-    [switch]$AllowOutsideInput
+    [int]$ApprovalTtl = 45
 )
 $ErrorActionPreference = "Stop"
 # Windows PowerShell 5.1 does not set $PSScriptRoot inside param defaults.
 if (-not $Python) { $Python = Join-Path (Split-Path $PSScriptRoot -Parent) ".venv\Scripts\python.exe" }
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
-Add-Type -AssemblyName System.Windows.Forms
 # Outside-input guard (no elevation): GetLastInputInfo sees any physical keyboard/mouse
 # input system-wide; EnableWindow(FALSE) blocks mouse/keyboard to the suite's own test
 # window during the approval-expiry wait. UI Automation patterns used by the suite do
@@ -41,7 +38,8 @@ public static class ImmSuiteInput {
     [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr hWnd);
     public static uint LastInputTick() {
         LASTINPUTINFO i = new LASTINPUTINFO(); i.cbSize = (uint)Marshal.SizeOf(i);
-        return GetLastInputInfo(ref i) ? i.dwTime : 0;
+        if (!GetLastInputInfo(ref i)) throw new System.InvalidOperationException("Cannot verify desktop input.");
+        return i.dwTime;
     }
 }
 "@
@@ -88,19 +86,23 @@ function Descendants($root) {
 $script:inputEvents = New-Object System.Collections.ArrayList
 $script:modeDrift = New-Object System.Collections.ArrayList
 $script:lastTick = [ImmSuiteInput]::LastInputTick()
-$script:selfInputUntil = [DateTime]::MinValue
 $script:currentScenario = "preflight"
+function Test-CanaryRelease($passed, $count, $unattended, $orphans, $listener) {
+    return ($passed -eq 18 -and $count -eq 18 -and $unattended -and $orphans -eq 0 -and -not $listener)
+}
 function Guard-Input($where) {
     # Any change of the system last-input tick that the suite did not cause is outside input.
     $tick = [ImmSuiteInput]::LastInputTick()
     if ($tick -ne $script:lastTick) {
         $script:lastTick = $tick
-        if ((Get-Date) -gt $script:selfInputUntil) {
-            [void]$script:inputEvents.Add([ordered]@{ at = (Get-Date).ToString("o"); scenario = $script:currentScenario; where = $where })
-            return $true
-        }
+        [void]$script:inputEvents.Add([ordered]@{ at = (Get-Date).ToString("o"); scenario = $script:currentScenario; where = $where })
+        return $true
     }
     return $false
+}
+function Assert-Unattended {
+    [void](Guard-Input "before-action")
+    if ($script:inputEvents.Count) { throw "BLOCKED: outside input detected. No further UI actions." }
 }
 function ChainTo($pid0, $root) {
     $t = ProcessTable; $chain = @(); $cur = $pid0
@@ -145,7 +147,7 @@ function Launch {
     $deadline = (Get-Date).AddSeconds(180)
     while ((Get-Date) -lt $deadline) {
         if ($script:proc.HasExited) { throw "Desktop exited ($($script:proc.ExitCode)) before the window was ready." }
-        $w = $root.FindFirst($Scope::Children, $class)
+        $w = Window
         if ($w -and (Find-Named "Message" -NoDrift)) {  # startup: absence is not drift
             $gw = $null
             while ((Get-Date) -lt $deadline -and -not $gw) { $gw = Listener 8642; if (-not $gw) { Start-Sleep -Milliseconds 300 } }
@@ -155,7 +157,12 @@ function Launch {
     }
     throw "Packaged window did not show the message box."
 }
-function Window { return $root.FindFirst($Scope::Children, $class) }
+function Window {
+    if (-not $script:proc -or $script:proc.HasExited) { return $null }
+    $owner = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, $script:proc.Id)
+    $match = New-Object System.Windows.Automation.AndCondition($class, $owner)
+    return $root.FindFirst($Scope::Children, $match)
+}
 function Find-Named($name, [switch]$NoDrift) {
     $w = Window; if (-not $w) { return $null }
     $cond = New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, $name)
@@ -167,6 +174,7 @@ function Find-Named($name, [switch]$NoDrift) {
         $open = $w.FindFirst($Scope::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty, "Open quick chat")))
         [void]$script:modeDrift.Add([ordered]@{ at = (Get-Date).ToString("o"); scenario = $script:currentScenario; reopen_control = [bool]$open })
         if ($open) {
+            Assert-Unattended
             $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             $limit = (Get-Date).AddSeconds(8)
             while ((Get-Date) -lt $limit -and -not $found) {
@@ -185,14 +193,14 @@ function Names {
 }
 function Count-Name($exact) { return @(Names | Where-Object { $_ -eq $exact }).Count }
 function Invoke-Named($name) {
+    Assert-Unattended
     $e = Find-Named $name
     if (-not $e) { return $false }
     $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true
 }
 function Paste($text) {
     # Set the composer through UI Automation and read it back; never send mixed drafts.
-    # Grace window: if a UIA action is ever reflected as input, it is attributed to the suite.
-    $script:selfInputUntil = (Get-Date).AddSeconds(3)
+    Assert-Unattended
     foreach ($try in 1..3) {
         $box = Find-Named "Message"
         if (-not $box) { throw ("Message box disappeared. Names: " + ((Names | Select-Object -First 30) -join " | ")) }
@@ -206,17 +214,13 @@ function Paste($text) {
             try { $now = $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value } catch { }
             if ($now -eq $text) { return }
         } else {
-            Set-Clipboard -Value $text
-            $script:selfInputUntil = (Get-Date).AddSeconds(2)
-            [System.Windows.Forms.SendKeys]::SendWait("^a"); [System.Windows.Forms.SendKeys]::SendWait("^v")
-            $script:selfInputUntil = (Get-Date).AddSeconds(1)
-            Start-Sleep -Milliseconds 300
-            return
+            throw "Cannot verify the canary composer through UI Automation."
         }
     }
     throw "Composer text did not match after 3 attempts: $text"
 }
 function Send-Line($text) {
+    Assert-Unattended
     $limit = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $limit -and (Count-Name "Ready") -eq 0) { Start-Sleep -Milliseconds 300 }
     foreach ($attempt in 1..3) {
@@ -225,7 +229,7 @@ function Send-Line($text) {
         while ((Get-Date) -lt $limit) {
             $send = Find-Named "Send message"
             if ($send -and $send.Current.IsEnabled) {
-                $script:selfInputUntil = (Get-Date).AddSeconds(1)
+                Assert-Unattended
                 $send.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return (Get-Date)
             }
             Start-Sleep -Milliseconds 250
@@ -248,8 +252,15 @@ function Wait-Task($token, $states, $seconds) {
 function Ui-Has($text, $seconds) {
     $limit = (Get-Date).AddSeconds($seconds)
     while ((Get-Date) -lt $limit) {
-        if (@(Names | Where-Object { $_ -like "*$text*" }).Count -gt 0) { return $true }
+        [void](Guard-Input "ui-result")
+        $labels = @(Names)
+        if (@($labels | Where-Object { $_.IndexOf($text, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0) { return $true }
         Start-Sleep -Milliseconds 400
+    }
+    $report["last_ui_timeout_" + $script:currentScenario] = @{
+        count = $labels.Count; composer = $labels -contains "Message"
+        split_text = (($labels -join " ").Contains($text))
+        simulated = @($labels | Where-Object { $_ -match "Simulated" }).Count
     }
     return $false
 }
@@ -264,7 +275,12 @@ function Record($name, $token, $sent, $r, $extra) {
     $report.scenarios[$name] = $entry
 }
 function Check($name, $condition, $why) {
-    if (-not $condition) { $report.scenarios[$name]["pass"] = $false; $report.scenarios[$name]["failure"] = $why }
+    if (-not $condition) {
+        $entry = $report.scenarios[$name]
+        $entry["pass"] = $false
+        if ($entry["failure"]) { $entry["failure"] += " | $why" }
+        else { $entry["failure"] = $why }
+    }
     elseif (-not $report.scenarios[$name].Contains("pass")) { $report.scenarios[$name]["pass"] = $true }
 }
 function Simple($name, $tag, $states, $expectText, $expectStatus, $seconds) {
@@ -336,7 +352,7 @@ try {
         Paste "SIM:chat $ctoken"
         $send = Find-Named "Send message"
         $enabled = [bool]($send -and $send.Current.IsEnabled)
-        if ($enabled) { $send.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Seconds 2 }
+        if ($enabled) { Assert-Unattended; $send.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); Start-Sleep -Seconds 2 }
         $c = Probe $ctoken
         $active = Probe $token
         $report.scenarios["15_concurrency"] = [ordered]@{
@@ -382,12 +398,19 @@ try {
                 $hwnd = [IntPtr]([int](Window).Current.NativeWindowHandle)
                 [void][ImmSuiteInput]::EnableWindow($hwnd, $false)
                 $lock = [ordered]@{ hwnd = [int64]$hwnd; locked = -not [ImmSuiteInput]::IsWindowEnabled($hwnd); outside_input_during_ttl = $false }
-                $limit = (Get-Date).AddSeconds($ApprovalTtl + 8)
-                while ((Get-Date) -lt $limit) {
-                    if (Guard-Input "approval-ttl") { $lock.outside_input_during_ttl = $true }
-                    Start-Sleep -Milliseconds 250
+                try {
+                    if (-not $lock.locked) { throw "Could not lock the approval window." }
+                    $limit = (Get-Date).AddSeconds($ApprovalTtl + 8)
+                    while ((Get-Date) -lt $limit) {
+                        if (Guard-Input "approval-ttl") {
+                            $lock.outside_input_during_ttl = $true
+                            throw "BLOCKED: outside input during approval wait."
+                        }
+                        Start-Sleep -Milliseconds 250
+                    }
+                } finally {
+                    [void][ImmSuiteInput]::EnableWindow($hwnd, $true)
                 }
-                [void][ImmSuiteInput]::EnableWindow($hwnd, $true)
             }
             $r = Wait-Task $token $terminal ($ApprovalTtl + 60)
             $late = $null
@@ -425,6 +448,7 @@ try {
         if ($brokerIndex -lt 1) { throw "Could not place the broker in the gateway's ancestry." }
         $gwRoot = $chain[$brokerIndex - 1]
         $killed = @($gwRoot) + (Descendants $gwRoot)
+        Assert-Unattended
         & taskkill.exe /PID $gwRoot /T /F | Out-Null
         $limit = (Get-Date).AddSeconds(10)
         while ((Get-Date) -lt $limit -and (Listener 8642)) { Start-Sleep -Milliseconds 200 }
@@ -438,6 +462,7 @@ try {
     # 17 restart persistence and no orphans after the desktop exits.
     [void](Guard-Input "before-17"); $script:currentScenario = "17_restart_persistence"
     try {
+        Assert-Unattended
         $oldPid = $script:proc.Id
         $tree = Descendants $oldPid
         Stop-Process -Id $oldPid -Force
@@ -454,6 +479,11 @@ try {
         $report.scenarios["17_restart_persistence"]["orphans_after_desktop_exit"] = $alive
         $report.scenarios["17_restart_persistence"]["history_restored_in_window"] = $restored
         $report.scenarios["17_restart_persistence"]["relaunch"] = $second
+        if (Test-Path -LiteralPath (Join-Path $Canary "memory-v1.json")) {
+            $report.memory_timeline = (Invoke-Named "Open command center") -and (Ui-Has "Timeline" 8) -and (Invoke-Named "Timeline") -and (Ui-Has "Memory retrieved" 10)
+            Check "17_restart_persistence" $report.memory_timeline "missing visible memory retrieval after restart"
+        }
+        Check "17_restart_persistence" $restored "missing visible history"
         Check "17_restart_persistence" ($alive.Count -eq 0) "orphans: $($alive -join ',')"
         Check "17_restart_persistence" ((Probe "w17-11_approve_once-$nonce").status -eq "succeeded") "earlier task lost"
     } catch { $report.scenarios["17_restart_persistence"] = [ordered]@{ pass = $false; failure = "$_" } }
@@ -480,7 +510,7 @@ try {
     $report.unattended = $unattended
     # Clean = every scenario passed AND nobody touched the PC. Attended runs keep their
     # per-scenario results but can never be recorded as the release 18/18.
-    $report.clean_run = ($passed -eq $report.scenarios.Count) -and ($unattended -or $AllowOutsideInput)
+    $report.clean_run = Test-CanaryRelease $passed $report.scenarios.Count $unattended $leftover.Count $report.gateway_8642_after
     $report.summary = [ordered]@{ scenarios = $report.scenarios.Count; passed = $passed; unattended = $unattended; clean_run = $report.clean_run }
     $out = Join-Path $Canary "window-suite.json"
     $report | ConvertTo-Json -Depth 8 | Set-Content $out -Encoding utf8

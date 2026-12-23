@@ -1,0 +1,14 @@
+# Phase 4D architecture decision and implementation plan
+
+Accepted for a bounded development pilot from 9446a7f. No production registration or change in authority.
+
+Choose semantic discrimination over finite, state-valid operations. The existing planner and grounded loop are controls. Another parser revision cannot isolate the cost of deciding between two valid outcomes. A library of exact examples cannot test whether changing feedback changes the decision. A search agent that repeatedly calls the oracle would leak labels.
+
+1. Reconstruct old failures from pinned captures. Lock this decision and [protocol](PHASE4D_PROTOCOL.md) before building.
+2. Test the public view, finite contract generator and independent verifier first. In benchmarks/p4d_core.py split immutable visible state from private grants, approvals, goals' expected states and event requirements. Model choices are opaque IDs. Only trusted code renders operations. Reject descriptions, forged authority, stale state and duplicate IDs. Version checks cover the snapshot and the task context. Reject conflicting bindings. Test partial results, wrong feasible plans, cancellation and budget exhaustion.
+3. Implement fixed public pilot and training data separately from scoring. The simulator uses real sandbox step semantics. The evaluator compares the full observed state and events to an independently specified target. Feasibility does not mean success. Include reject, clarify and no-op as different actions. No LLM may approve its own action or certify its own answer.
+4. Capture attempts, verify them and freeze feedback before evaluation. Compare no memory, raw, positive, matched contrast and a standard-library signed feature scorer. Exclude grant failures from semantic training. Challenge explanations based on menu order and shortcut features. No persistent learned policy or imports into the runtime.
+5. Run a separate feature-off/on read probe in a disposable fixture through the existing broker project capability. A test-only resolver may narrow raw path proposals to session, scope and version-bound references. No path fallback. Keep Hermes as planner. The existing gateway's static path schema, relay binding and unverified final answer make enabling this in production conditional on separate review.
+6. Require independent methods, security and implementation review. Add regression tests for findings before corrections. Run all broker and benchmark tests, lint, type checks and pin checks on the final revision. Preserve eight reports and an evidence index.
+
+Risks include unrepresentative synthetic menus, a resource palette that reveals the target, one position dominating, expensive experience metadata, over-crediting denials, stale paths and classifying a tool receipt as intent satisfaction. Stop at feasibility unless all expansion criteria are met. No owner confirmation material, CORE, paid inference, profile imports, new packages or promotion.

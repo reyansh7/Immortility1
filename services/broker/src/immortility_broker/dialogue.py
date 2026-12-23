@@ -7,9 +7,7 @@ _IDENTITY = re.compile(
     r"who are you|what are you)\b"
 )
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
-_PATH = re.compile(
-    r"(?:[A-Za-z]:\\[^\s\"']+|[\w./\\-]+\.(?:py|tsx|ts|json|toml|exe|md))"
-)
+_PATH = re.compile(r"(?:[A-Za-z]:\\[^\s\"']+|[\w./\\-]+\.(?:py|tsx|ts|json|toml|exe|md))")
 _UNSUPPORTED = (
     "electron",
     "agents/immortality.py",

@@ -1,0 +1,420 @@
+{
+  "final_code": "5e2c1f6c65afd9fce5f3afaa8040629770aa50db",
+  "final_diff_sha256": "7e6070872c2f7375bde40ad5bb397b5919d0a26a6bf21b6bcc4760a48e3a7819",
+  "paired_revision": "213a79159b6324772f450325e11d1a312b0f1e95",
+  "paired_diff_sha256": "806dfa0431504bdcd7af0f60f924ce16441a247a961b3a7025d3d79a3bb0312a",
+  "acquisition_revision": "0a496028969ce6a3d2ef48609f0a857dd2b67f41",
+  "acquisition_diff_sha256": "1056eb2229c4701225631078e16b70d74c76990e87713bc92e9724c4e7260db0",
+  "phase": 5,
+  "scope": "development only",
+  "base": "3b3c1faaa37f5f320320c824028d62eaab8329c0",
+  "reviewed_code": "85940405628d63164510ff661454418eb2d397d9",
+  "historical_baseline_and_initial_cancel": "938aad080835dd2192cf6f302a9e7fd9b090e9c1",
+  "smoke": "uncommitted development, excluded",
+  "local_ollama": {
+    "version": "0.40.22",
+    "tag": "immortility-qwen3.5-4b:latest",
+    "quant": "Q4_K_M",
+    "model": "184fc284a6fa026b6e6f5e4aafe4311036b86a776b4a6baa70d4a79670a696f6",
+    "archive": "8c07d3b7cdc20d8d5a5e129b44f2001e1bd55a06623c448ddcfa91673103f0a8",
+    "host": "127.0.0.1:11439",
+    "context": 4096
+  },
+  "hermes": "ae2a81ccc00e9b7c06301523e5bb09608397149c",
+  "stopping_schedule": "9285ea00a17489313d5c52935d20f2c3217ed5858107137d60208282a082649c",
+  "regression": {
+    "tests": 1229,
+    "seconds": 209.95,
+    "warnings": 1,
+    "pinned_entries": 1787,
+    "mypy": 155,
+    "ruff": 230
+  },
+  "sha256_tracked_lf": {
+    "benchmarks/p5_live.py": "a476f154aea42f5662536cf327338ac3cc738b81fdaf8e9d8dcb500d7bef5124",
+    "benchmarks/p5_stop.py": "f6f63ff71f1b2d02337f839c65f7af248d40cd57013a1d3fb7d5d0e9a42b6888",
+    "benchmarks/tests/test_p5_live.py": "d9c0698015a93ba84fbb424f59b3f473d7044466c5b66c1118e2382bb2fdeae5",
+    "benchmarks/tests/test_p5_stop.py": "750fa036a069f0c039173d8d9bc33dee90727121e3c2ca4395583df243c2055c",
+    "docs/PHASE5_ARCHITECTURE_AUDIT.md": "ddc4ab05382a5bced3b8c4db22f0d9dd7679474a898be1c6a5b6b117bab4dd6d",
+    "docs/PHASE5_BASELINE_RESULTS.md": "c4701cdd91095db94f11d4a485e93c945597b26a0ae8712a221ea993d5d045ee",
+    "docs/PHASE5_CONFIRMATION.md": "22b96b3f6f3fe708bdb865eb6b7f923fdbc9cb678dad643e776b301e0f1fb880",
+    "docs/PHASE5_EXECPLAN.md": "7394d321e9ab12c48d5b4595609d5d78da58298dce0bb91d961936d9c0e8e50b",
+    "docs/PHASE5_HERMES_E2E.md": "23db5e60e61e1bcbedefce3dae3c624af39253db74b5b050596a089b66ec1336",
+    "docs/PHASE5_RESEARCH_RESULTS.md": "24d283dd44a72ba4c71b353c6b59c4b75856379d7ec72b38177ea20b9cc06991",
+    "docs/PHASE5_SECURITY_REVIEW.md": "f6d1dc99d8d36968585f079e252e0c5e69ff887e973606b23cdc4803d70304c9",
+    "docs/PHASE5_TERMINATION_PROTOCOL.md": "e50e38ac55781ae75aa8efbfb8ae238a84f894c4fe16dbfae013c2c280d2c39d",
+    "docs/PHASE5_VERIFICATION.md": "8e0ab03cd2b39b209b53f281f52c5acf46b631473d99ca8590ec677b1133e5f6",
+    "scripts/phase5-local.ps1": "be57c0e97c7be50318a007a55cc3af895e184fbd4046f10996a45543de49c76f",
+    "services/broker/src/immortility_broker/app.py": "53f2248be56e33715d27e7f39aef8fe820681816228315153a64eb7d0b838283",
+    "services/broker/src/immortility_broker/hermes_gateway.py": "58cdfb7b747e985b6a17b1a3f67b096efa2712666ebbb96c5bca7c3ea69d9c35",
+    "services/broker/src/immortility_broker/read_fence.py": "03120028bc412acec0a36be86f67abeaf478d874a7f999e51f1946427181e0a4",
+    "services/broker/src/immortility_broker/workspace.py": "784dc3668f692ee9d64f69280a7083c244e512be314a0f30c4c675f3533b0d94",
+    "services/broker/tests/test_read_fence.py": "9349e9d69b17f76e319105794a59c0a32b5072ecdf01d436b836a4b1d0017f51",
+    "services/broker/tests/test_read_fence_relay.py": "e743f5b46152551af2ab467a0975eee6398ed14c8bb0e173f3d7a49a743e79d2",
+    "scripts/phase5-capacity.ps1": "9c15664719e8d54e2741df0290776d25b5adfaa893a8a2232f010dbe3a1b2929",
+    "scripts/test-phase5-capacity.ps1": "3e7437ae549818cb8f399df9a4b304d696a6437a2454f779937931f3bd709458",
+    "docs/implementation/CHECKLIST.md": "b5e30339991711870231d7c47c516f2ca14c5cd0693067757fbda2252e8d790a"
+  },
+  "local_raw_exact_bytes": {
+    "benchmarks/results/p5-baseline-1797716964503.csv": {
+      "sha256": "0c3cd3ffff0bd9241e4d32b9d7ac76a6b70f4d64fd924ae4bd5c6f3751d8a797",
+      "bytes": 83
+    },
+    "benchmarks/results/p5-baseline-1797717013722.csv": {
+      "sha256": "5fc1032018c03e45ec86307944be5842aaeab595deb356a8103b6ee8519ab60e",
+      "bytes": 264
+    },
+    "benchmarks/results/p5-baseline-1797717015575876700.jsonl": {
+      "sha256": "608b184a54252ab59e83939e01902e429adf66695f129c75fccdab8ee6ccc06c",
+      "bytes": 27303,
+      "lines": 18,
+      "terminal": true,
+      "trials": 16,
+      "reported_success": 7
+    },
+    "benchmarks/results/p5-cancel-1797717081116.csv": {
+      "sha256": "6e1bad97218892367bd7baa55cf6658a58495f5bd148c76ccb76014ebe36b4cc",
+      "bytes": 214
+    },
+    "benchmarks/results/p5-cancel-1797717083018184000.jsonl": {
+      "sha256": "62084ab439e672c70e4a7c7adc6887182830b991d16b0aa8bf922bb10e67ad06",
+      "bytes": 3410,
+      "lines": 3,
+      "terminal": true,
+      "trials": 1,
+      "reported_success": 0
+    },
+    "benchmarks/results/p5-cancel-1797793427248.csv": {
+      "sha256": "2836eed1eaf33ebd0db0ac327a062c381bfc06f7d609b35f92b6db3728a1b05a",
+      "bytes": 214
+    },
+    "benchmarks/results/p5-cancel-1797793427248.preflight.csv": {
+      "sha256": "5fd8e45faab106e3acc1fac707fd0c58c8c6cbf41c7cf04b9a42c0a724fbf4cd",
+      "bytes": 124
+    },
+    "benchmarks/results/p5-cancel-1797793434720454200.jsonl": {
+      "sha256": "6282890c6530fc2692127b94c3cd9d0d832850060b414c6bb943ac9bf06fe391",
+      "bytes": 3691,
+      "lines": 3,
+      "terminal": true,
+      "trials": 1,
+      "reported_success": 0
+    },
+    "benchmarks/results/p5-idle-1797763841198.csv": {
+      "sha256": "b529d679e087e618f60e2ca97a5832a5c46824cd3152e36570ec65404719e88c",
+      "bytes": 1058
+    },
+    "benchmarks/results/p5-idle-1797792639693.csv": {
+      "sha256": "9b5469b80b1501c4c73de0d4acd57a426bf764494bc7b0f02da0f4c5a24f5ef2",
+      "bytes": 797
+    },
+    "benchmarks/results/p5-pairs-1797793630614.csv": {
+      "sha256": "0ca485f6b781d87bfca2d668348ce97a429b1e6cc42521b36e0b5523ac323ade",
+      "bytes": 792
+    },
+    "benchmarks/results/p5-pairs-1797793630614.preflight.csv": {
+      "sha256": "888e3e586b7c967a4d3bedab8c38329394f71d9e812b906a5866b11a6027ad23",
+      "bytes": 84
+    },
+    "benchmarks/results/p5-pairs-1797793633447521100.jsonl": {
+      "sha256": "bee8701288525ced6f312d21ffdb8995066c7e559236067b7c8f325f7f124b1c",
+      "bytes": 50854,
+      "lines": 10,
+      "terminal": true,
+      "trials": 8,
+      "reported_success": 2
+    },
+    "benchmarks/results/p5-reads-1797793162367.csv": {
+      "sha256": "88baba744bbc79c85defa1f1bb60ae102a80ce1f8e7857d02d1c3d46a243e300",
+      "bytes": 1229
+    },
+    "benchmarks/results/p5-reads-1797793162367.preflight.csv": {
+      "sha256": "78caa034aa1c39aa94aadb87f9362bca77bcb32b3b26b8591dc7c2d88f902abf",
+      "bytes": 84
+    },
+    "benchmarks/results/p5-reads-1797793165252039400.jsonl": {
+      "sha256": "08c8d3e7df68da08f9ad1c2531b5128add37283f1217255519ffb74bd6f70f23",
+      "bytes": 65458,
+      "lines": 16,
+      "terminal": true,
+      "trials": 14,
+      "reported_success": 12
+    },
+    "benchmarks/results/p5-regression-5e2c1f6.txt": {
+      "sha256": "ce2bafdef6a6dc114eb6e0ea76784530647f847d4627183df554e5be416ecba7",
+      "bytes": 2057
+    },
+    "benchmarks/results/p5-regression-8594040.txt": {
+      "sha256": "ada8cd9d0032486fb06dca8f70f0d12e5b458ef3f4e30a39fb0fd459c8509662",
+      "bytes": 2057
+    },
+    "benchmarks/results/p5-smoke-1797716641094873800.jsonl": {
+      "sha256": "4694d6e3118c34436a68702e80cef5ef4d7d13a98ecc1b1ac2c055f60d2e400d",
+      "bytes": 677,
+      "lines": 1,
+      "terminal": false
+    },
+    "benchmarks/results/p5-smoke-1797716749012271100.jsonl": {
+      "sha256": "154cdaf0fc1ff6cc9aa732a9f2133279d1d53d7ddf079ca7bcaf54b5ce447e4a",
+      "bytes": 5817,
+      "lines": 3,
+      "terminal": true,
+      "trials": 1,
+      "reported_success": 0,
+      "scope": "unscored engineering smoke, historical scorer mismatch"
+    },
+    "benchmarks/results/p5-stop-1797793495921.csv": {
+      "sha256": "00ed0120c5de090051c0a54d747086d6afab2eee2f4c03ab7c2ba4b55a6de0e8",
+      "bytes": 270
+    },
+    "benchmarks/results/p5-stop-1797793495921.preflight.csv": {
+      "sha256": "65b161e70f7bf16ed36726315b103051edf5ad4c36d177f11295087aacd01f65",
+      "bytes": 84
+    },
+    "benchmarks/results/p5-stop-1797793497616191400.jsonl": {
+      "sha256": "a0efd2eae29b083f8267805ed25a05918d25afc2dc9167c8cf64d543aa48e442",
+      "bytes": 100266,
+      "lines": 128,
+      "terminal": true
+    }
+  },
+  "results": {
+    "original": {
+      "supported": 8,
+      "total": 10,
+      "controls": 4,
+      "controls_total": 4,
+      "failed_indices": [
+        8,
+        9
+      ],
+      "calls": 23,
+      "receipts": 10,
+      "released_failed_answers": 0
+    },
+    "paired": {
+      "control": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "cue": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "calls": 16,
+      "receipts": 16,
+      "passes_screen": false
+    },
+    "cancel": {
+      "terminal": true,
+      "pending": 0,
+      "unknown_calls": 1,
+      "charged": 3956
+    },
+    "stopping": {
+      "arms": {
+        "A": {
+          "correct": 3,
+          "attempted_excess": 13,
+          "excess": 13,
+          "blocked": 0,
+          "premature": 2,
+          "invalid": 0,
+          "reads": 16,
+          "calls": 20,
+          "tokens": 2133,
+          "ms": 4024.637,
+          "hits": [
+            1,
+            7,
+            10
+          ],
+          "extra": [
+            0,
+            2,
+            3,
+            4,
+            5,
+            6,
+            9,
+            12,
+            13,
+            15,
+            16,
+            18,
+            19
+          ]
+        },
+        "B": {
+          "correct": 3,
+          "attempted_excess": 11,
+          "excess": 11,
+          "blocked": 0,
+          "premature": 4,
+          "invalid": 0,
+          "reads": 13,
+          "calls": 20,
+          "tokens": 2236,
+          "ms": 4192.881,
+          "hits": [
+            6,
+            7,
+            10
+          ],
+          "extra": [
+            0,
+            1,
+            3,
+            5,
+            9,
+            12,
+            13,
+            15,
+            16,
+            17,
+            19
+          ]
+        },
+        "C": {
+          "correct": 3,
+          "attempted_excess": 13,
+          "excess": 2,
+          "blocked": 11,
+          "premature": 6,
+          "invalid": 0,
+          "reads": 5,
+          "calls": 0,
+          "tokens": 0,
+          "ms": 0,
+          "hits": [
+            1,
+            7,
+            10
+          ],
+          "extra": [
+            9,
+            12
+          ]
+        },
+        "D": {
+          "correct": 5,
+          "attempted_excess": 1,
+          "excess": 1,
+          "blocked": 0,
+          "premature": 10,
+          "invalid": 0,
+          "reads": 1,
+          "calls": 20,
+          "tokens": 2778,
+          "ms": 4878.768,
+          "hits": [
+            0,
+            3,
+            5,
+            6,
+            16
+          ],
+          "extra": [
+            19
+          ]
+        },
+        "E": {
+          "correct": 7,
+          "attempted_excess": 0,
+          "excess": 0,
+          "blocked": 0,
+          "premature": 10,
+          "invalid": 0,
+          "reads": 0,
+          "calls": 20,
+          "tokens": 2780,
+          "ms": 5482.708,
+          "hits": [
+            0,
+            3,
+            5,
+            6,
+            12,
+            16,
+            19
+          ],
+          "extra": []
+        },
+        "F": {
+          "correct": 6,
+          "attempted_excess": 1,
+          "excess": 1,
+          "blocked": 0,
+          "premature": 9,
+          "invalid": 0,
+          "reads": 2,
+          "calls": 20,
+          "tokens": 2897,
+          "ms": 4677.519,
+          "hits": [
+            0,
+            3,
+            6,
+            9,
+            16,
+            19
+          ],
+          "extra": [
+            5
+          ]
+        },
+        "G": {
+          "correct": 6,
+          "attempted_excess": 3,
+          "excess": 3,
+          "blocked": 0,
+          "premature": 7,
+          "invalid": 0,
+          "reads": 4,
+          "calls": 20,
+          "tokens": 2895,
+          "ms": 4555.582,
+          "hits": [
+            0,
+            1,
+            3,
+            6,
+            16,
+            19
+          ],
+          "extra": [
+            5,
+            13,
+            18
+          ]
+        }
+      },
+      "length_mismatches": [],
+      "passes_screen": false
+    }
+  },
+  "final_regression": {
+    "tests": 1230,
+    "seconds": 202.1,
+    "warnings": 1,
+    "pinned_entries": 1787,
+    "mypy": 155,
+    "ruff": 230
+  },
+  "decisions": {
+    "Engineering stability": "GO",
+    "Intelligence preservation": "GO",
+    "Live Hermes integration": "GO",
+    "Verified read-only task completion": "NO-GO",
+    "Termination behavior": "NO-GO",
+    "Experience-driven improvement": "NO-GO",
+    "Independent generalization": "BLOCKED",
+    "Small-model amplification": "BLOCKED",
+    "Standalone Hermes comparison": "BLOCKED",
+    "Production readiness": "NO-GO"
+  }
+}

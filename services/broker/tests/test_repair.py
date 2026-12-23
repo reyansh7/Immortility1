@@ -10,7 +10,9 @@ from test_workspace import AUTH, TOKEN
 def repo(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
-    (root / "calc.py").write_text("def add(a, b):\n    return a - b\n", encoding="utf-8", newline="\n")
+    (root / "calc.py").write_text(
+        "def add(a, b):\n    return a - b\n", encoding="utf-8", newline="\n"
+    )
     (root / "test_calc.py").write_text(
         "import unittest\nfrom calc import add\n"
         "class T(unittest.TestCase):\n"
@@ -29,6 +31,7 @@ def settings(tmp_path, root):
         hermes_source=tmp_path / "absent",
         workspace_root=root,
         workspace_tools_enabled=True,
+        repair_tests_enabled=True,  # opted in: these tests run the project test
         openrouter_api_key="",
         groq_api_key="",
         gemini_api_key="",

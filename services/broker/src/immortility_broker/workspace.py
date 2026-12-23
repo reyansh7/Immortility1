@@ -4,11 +4,13 @@ Path checks reject links, drive roots, and protected names. They are not a
 sandbox. Untrusted Python is not executed: Windows Sandbox is an optional VM
 feature, and AppContainer is not a verified boundary for this process.
 Writes happen only after approval, and only when the file bytes still match
-the snapshot taken at proposal time. A repair may run one `test_*.py` file
-through `python -m unittest` before the proposal and again after approval.
+the snapshot taken at proposal time. A repair runs one `test_*.py` file through
+`python -m unittest` before the proposal and again after approval, with the user's
+own permissions, so it is off unless `repair_tests_enabled` is set.
 `run_unittest` stays denied.
 """
 
+import asyncio
 import difflib
 import hashlib
 import json
@@ -19,11 +21,14 @@ import sys
 import tempfile
 import unicodedata
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
 
 from .contracts import BrokerError
+from .process_owner import reap, spawn_owned
+
+TEST_TIMEOUT_S = 15
 
 PROTECTED = {
     ".env",
@@ -45,7 +50,7 @@ DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$"} | {
 
 
 @contextmanager
-def _directory_guard(parent: Path) -> Iterator[None]:
+def _directory_guard(parent: Path, *, pin_file: bool = False) -> Iterator[None]:
     """Windows ancestors cannot be renamed or converted to reparse points mid-I/O."""
     if os.name != "nt":
         # Non-Windows workspace tools are not a claimed hostile-filesystem sandbox.
@@ -71,7 +76,9 @@ def _directory_guard(parent: Path) -> Iterator[None]:
         for directory in [*reversed(parent.parents), parent]:
             if _linked(directory):
                 raise BrokerError("tool_denied", "A workspace ancestor is a link.", 403)
-            handle = kernel.CreateFileW(str(directory), 0, 1, None, 3, 0x02200000, None)
+            # A file leaf also needs read access to enforce the read-only share mode.
+            access = 0x80000000 if pin_file and directory == parent else 0
+            handle = kernel.CreateFileW(str(directory), access, 1, None, 3, 0x02200000, None)
             if handle in {None, ctypes.c_void_p(-1).value}:
                 raise BrokerError("tool_denied", "Cannot lock workspace directory identity.", 403)
             handles.append(handle)
@@ -133,6 +140,8 @@ def _read_bytes(path: Path, limit: int) -> bytes:
 
 SOURCE_SUFFIXES = {".py", ".md", ".txt", ".json", ".toml"}
 _PATCH = re.compile(r"PATCH[ \t]+(\S+)\r?\n<<<\r?\n(.*?)\r?\n>>>", re.DOTALL)
+_PATH_TOKEN = re.compile(r"[\w./\\-]+\.(?:py|md|txt|json|toml)\b", re.I)
+BUNDLE_LIMIT = 12000
 
 
 def _linked(path: Path) -> bool:
@@ -245,6 +254,56 @@ def read_source(root: Path, relative: str, limit: int = 8000) -> str:
         raise BrokerError("tool_denied", "Only UTF-8 text files can be read.", 403) from error
 
 
+def source_bundle(root: Path, request: str) -> tuple[dict[str, str], list[str]]:
+    """Whole files only, those the request names first; also returns the names left out.
+
+    An edit replaces a whole file, so a model that saw part of one would delete the rest.
+    """
+    listing = list_sources(root)
+    named: list[str] = []
+    for token in _PATH_TOKEN.findall(request):
+        token = token.replace("\\", "/").removeprefix("./")
+        wanted = token.casefold()
+        matches = [
+            name
+            for name in listing
+            if name.casefold() == wanted or name.casefold().endswith("/" + wanted)
+        ]
+        if not matches:
+            with suppress(BrokerError):
+                if locate(root, token).is_file():
+                    matches = [token]
+        named.extend(name for name in matches if name not in named)
+    included: dict[str, str] = {}
+    omitted: list[str] = []
+    used = 0
+    for relative in named + [name for name in listing if name not in named]:
+        try:
+            source = read_source(root, relative)
+        except BrokerError as error:
+            if relative in named:
+                raise BrokerError(
+                    error.code,
+                    f"{relative} cannot be edited here: {error.message}",
+                    error.status,
+                ) from error
+            omitted.append(relative)
+            continue
+        size = len(f"FILE {relative}\n{source}\n\n")
+        if used + size > BUNDLE_LIMIT:
+            if relative in named:
+                raise BrokerError(
+                    "context_limit",
+                    f"{relative} does not fit beside the other named files. Edit one file at a time.",
+                    413,
+                )
+            omitted.append(relative)
+            continue
+        included[relative] = source
+        used += size
+    return included, omitted
+
+
 def parse_patch(text: str) -> tuple[str, str] | None:
     match = _PATCH.search(text)
     if not match:
@@ -322,7 +381,7 @@ def remove_created(root: Path, relative: str, expected: str) -> None:
         path.unlink()
 
 
-def run_allowlisted_unittest(root: Path, relative: str) -> tuple[int, str]:
+async def run_allowlisted_unittest(root: Path, relative: str) -> tuple[int, str]:
     """Run one test module inside the approved root. No shell and no extra arguments."""
     checked = real_root(root)
     path = locate(checked, relative)
@@ -335,27 +394,34 @@ def run_allowlisted_unittest(root: Path, relative: str) -> tuple[int, str]:
         or any(not part.isidentifier() for part in parts)
         or not parts[-1].startswith("test_")
     ):
-        raise BrokerError("tool_denied", "Only one test_*.py module inside the project can run.", 403)
+        raise BrokerError(
+            "tool_denied", "Only one test_*.py module inside the project can run.", 403
+        )
     env = {
         key: os.environ[key]
         for key in ("SYSTEMROOT", "WINDIR", "PATH", "PATHEXT", "COMSPEC", "TEMP", "TMP")
         if key in os.environ
     }
     env.update(PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", PYTHONPATH=str(checked))
+    process, owner = await spawn_owned(
+        sys.executable,
+        "-m",
+        "unittest",
+        module,
+        cwd=checked,
+        env=env,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
     try:
-        completed = subprocess.run(
-            [sys.executable, "-m", "unittest", module],
-            cwd=checked,
-            env=env,
-            capture_output=True,
-            timeout=15,
-            shell=False,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as error:
+        raw, _ = await asyncio.wait_for(process.communicate(), TEST_TIMEOUT_S)
+    except TimeoutError as error:
         raise BrokerError("timeout", "The allowlisted test timed out.", 408) from error
-    output = (completed.stdout + completed.stderr).decode("utf-8", errors="replace")[:4000]
-    return completed.returncode, output
+    finally:
+        await reap(process, owner)  # also on cancel: the test and its children are killed
+    return int(process.returncode or 0), raw.decode("utf-8", errors="replace")[:4000]
 
 
 def run_unittest(root: Path) -> tuple[int, str]:
