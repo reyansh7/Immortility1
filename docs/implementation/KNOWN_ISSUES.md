@@ -44,3 +44,24 @@ The first local merge switched `main` ↔ `m2/build`; `core.autocrlf=true` rewro
 ## K30 — Explain-this preview shows OCR-normalised punctuation
 When the UIA text pattern is unavailable the OCR fallback can turn "·" into "-" and "+" into "*" (seen once in the real-window run: "Enter to send - Shift*Enter"). Meaning survived (the model answered correctly). Low; prefer UIA text where offered.
 
+## K31 — MCP runtime integrity check covers only part of the runtime — OPEN
+**Severity: Medium** (our rating). Needs the ability to change files in the repository folder, or a stray or compromised package in `.venv-mcp`. The affected process runs the broker tool bridge, which holds the task token. Broker tools are off by default. Recorded 23 Dec 2026.
+
+`standard_mcp.reviewed_runtime()` hashes only the files in `config/mcp-standard-runtime.json`: 131 of the 1,653 files in a fresh `.venv-mcp`. It therefore does not notice added files or changes to unlisted dependencies, does not check `pyvenv.cfg`, and its processes read cached bytecode from inside the environment. Confirmed in a scratch copy with the runtime's interpreter; not tried through the running bridge.
+
+Remediation plan:
+1. Refuse unlisted files and linked folders, and check `pyvenv.cfg`, sharing the report runtime's checks in `artifacts.py`.
+2. Give all three launches (`sdk_client.py`, the `arithmetic.py` it starts, and the Hermes bridge) a private bytecode cache and `-B`.
+3. Build `.venv-mcp` with `--relocatable`, compare two builds in different folders, then list every file.
+4. Measure the cost first: hashing every file took about 0.6 s with a warm cache, against 43 ms now.
+5. Test `-S` before using it: `pywin32` is loaded through a `.pth` file.
+
+## K32 — pypdf 6.21.4 advisory in the report runtime — OPEN
+**Severity: High** as published (GHSA-vxwm-8m4v-3m2w, CVE-2026-150312, CVSS 7.5): a crafted PDF can exhaust memory. Exposure here looks low from reading the code: `report_worker.py` opens only the PDF it has just written. Recorded 23 Dec 2026.
+
+Remediation plan: move to pypdf 7.2.0 or later (a major version), check the calls in `report_worker.py`, regenerate `config/artifact-requirements.lock` with hashes, `config/artifact-runtime.json` and the licence list, and run the report tests. Add `pip-audit -r` for both runtime lockfiles to CI: today CI audits neither, which is why this was not reported.
+
+## K33 — Pillow 13.0.0 advisory in the report runtime — OPEN
+**Severity: Medium** as published (GHSA-rr9w-vmjp-9cg9, CVE-2026-137940): an `ImageMath` integer divide or modulo can crash the process. Exposure here looks low from reading the code: the report code does not call `ImageMath`. No patched version was published as of 23 Dec 2026.
+
+Remediation plan: watch the advisory and update the lockfile and manifest once a patched release exists. Do not use `ImageMath` on outside images meanwhile.
