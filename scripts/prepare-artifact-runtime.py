@@ -20,6 +20,24 @@ for name, version in expected.items():
             continue
         relative = path.relative_to(ROOT).as_posix()
         files[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+# Files uv creates in every environment. Named one by one: anything else stops this script.
+for name in (
+    ".gitignore", ".lock", "CACHEDIR.TAG", "Lib/site-packages/_virtualenv.pth", "Lib/site-packages/_virtualenv.py",
+    "Scripts/activate", "Scripts/activate.bat", "Scripts/activate.fish", "Scripts/activate.nu", "Scripts/activate.ps1",
+    "Scripts/activate.xsh", "Scripts/activate_this.py", "Scripts/deactivate.bat", "Scripts/pydoc.bat", "Scripts/pythonw.exe",
+):
+    files[f".venv-artifacts/{name}"] = hashlib.sha256((ROOT / ".venv-artifacts" / name).read_bytes()).hexdigest()
+# The broker checks these two itself: the interpreter hash, and the machine-specific settings.
+checked = set(files) | {".venv-artifacts/Scripts/python.exe", ".venv-artifacts/pyvenv.cfg"}
+unexpected = sorted(
+    name
+    for path in (ROOT / ".venv-artifacts").rglob("*")
+    if path.is_file() and not (path.parent.name == "__pycache__" and path.suffix == ".pyc")
+    for name in [path.relative_to(ROOT).as_posix()]
+    if name not in checked
+)
+if unexpected:
+    raise SystemExit("Unexpected files in the artifact runtime: " + ", ".join(unexpected[:10]))
 script = "integrations/artifacts/report_worker.py"
 files[script] = hashlib.sha256((ROOT / script).read_bytes()).hexdigest()
 manifest = {"python_sha256": hashlib.sha256(Path(sys.executable).read_bytes()).hexdigest(), "packages": expected, "files": files, "enabled_by_default": False, "bytecode_cache": "fresh per-worker prefix with writes disabled"}
