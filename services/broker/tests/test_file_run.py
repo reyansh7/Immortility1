@@ -130,6 +130,8 @@ async def stack(tmp_path, monkeypatch, request):
     model = FakeModel()
     FakeSupervisor.made, FakeSupervisor.hold_start, FakeSupervisor.fail_start = [], None, False
     monkeypatch.setattr(file_run, "GatewaySupervisor", FakeSupervisor)
+    # Every gateway here is fake, so the startup check for an installed Hermes is too.
+    monkeypatch.setattr(broker_app, "runtime_check", lambda _: {"status": "available"})
     token = "a" * 40
     spoken: list[str] = []
     async with httpx.AsyncClient(transport=httpx.MockTransport(model.handle)) as transport:

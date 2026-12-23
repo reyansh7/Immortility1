@@ -8,6 +8,7 @@ import threading
 import httpx
 import pytest
 
+from immortility_broker import app as broker_app
 from immortility_broker import project_inspection as projects
 from immortility_broker.agent_bridge import TOOL_NAME
 from immortility_broker.app import create_app
@@ -16,7 +17,7 @@ from immortility_broker.hermes_gateway import GatewayRuntime
 
 
 @pytest.fixture
-async def local_app(tmp_path):
+async def local_app(tmp_path, monkeypatch):
     project = tmp_path / "fixture"
     project.mkdir()
     (project / "app.txt").write_bytes(b"workers=12\n")
@@ -34,6 +35,8 @@ async def local_app(tmp_path):
         gateway_warmup_enabled=False,
     )
     token = "a" * 40
+    # The gateway below is fake, so the startup check for an installed Hermes is too.
+    monkeypatch.setattr(broker_app, "runtime_check", lambda _: {"status": "available"})
     async with httpx.AsyncClient() as transport:
         app = create_app(settings, token, client=transport)
         engine, store = app.state.engine, app.state.store
