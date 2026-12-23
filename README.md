@@ -2,7 +2,7 @@
 
 **A Windows desktop AI companion that runs on your own PC, asks before it acts, and tells you how much of an answer it actually checked.**
 
-![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0b7bd0) ![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab) ![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8) ![Status: developer preview](https://img.shields.io/badge/status-developer%20preview-d97706)
+![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0b7bd0) ![Python 3.13](https://img.shields.io/badge/Python-3.13-3776ab) ![Tauri 2](https://img.shields.io/badge/Tauri-2-24c8d8) ![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue) ![Status: developer preview](https://img.shields.io/badge/status-developer%20preview-d97706)
 
 A floating orb at the edge of the screen opens into quick chat or a command center. Behind it, a local broker decides what the assistant may read, run or send. A local model can answer without anything leaving the machine.
 
@@ -24,6 +24,7 @@ A floating orb at the edge of the screen opens into quick chat or a command cent
 - [Development](#development)
 - [Project layout](#project-layout)
 - [Documentation](#documentation)
+- [Contributing and licence](#contributing-and-licence)
 
 ## What works today
 
@@ -203,6 +204,10 @@ Start with the [documentation index](docs/README.md). The most useful entry poin
 - [Security and permissions](docs/blueprint/05_SECURITY_AND_PERMISSIONS.md)
 - [Implementation status](docs/IMPLEMENTATION_STATUS.md)
 
-## Licence and third-party work
+## Contributing and licence
 
-No licence has been chosen, so all rights are reserved. Voice models, 3D assets and upstream projects keep their own terms, and some voices are for non-commercial use only. Nothing here grants rights to them.
+Pull requests are welcome, and each one is reviewed before it is merged. Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+IMMORTILITY is licensed under the [Apache License 2.0](LICENSE). You may use, change and share it, including commercially, if you follow the licence's conditions, such as keeping its notices.
+
+The licence does not cover everything in this repository: the Ultron 3D model, its textures and what is derived from them are excluded. Dependencies and models keep their own terms, and some voices are for non-commercial use only. See [NOTICE](NOTICE).

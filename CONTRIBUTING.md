@@ -2,6 +2,18 @@
 
 Read [AGENTS.md](AGENTS.md) first. Its rules apply to people and coding agents alike.
 
+## Sending a pull request
+
+1. Fork the repository and create a branch from `main`.
+2. Make one focused change and run the checks below.
+3. Open a pull request against `main` and fill in the template.
+
+The maintainer reviews every pull request before it is merged.
+
+## Licence of contributions
+
+Contributions are accepted under the [Apache License 2.0](LICENSE), as section 5 of the licence describes. Only send work you have the right to share: no third-party code, art, models or audio unless its licence allows it, and say where it came from.
+
 ## Set up
 
 Follow [Getting started](README.md#getting-started). Windows 10 or 11 is required; screen and window control do not work under WSL.
