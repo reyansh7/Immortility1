@@ -28,6 +28,10 @@ A dependency override scoped only to `eslint>minimatch` pins the fixed 11.0.1
 release; TypeScript lint is rerun against that graph. No runtime dependency uses
 this override. Supported ESLint 10 replaces the deprecated ESLint 9 line.
 
+Later advisories against `minimatch` 11.0.1 moved that override to 11.0.10. The same
+scan moved `cross-spawn` (used only by ESLint) to 7.1.1 and `filelock` (used by the
+voice extra and `pip-audit`) to 4.3.0.
+
 Official references:
 - https://v2.tauri.app/start/prerequisites/
 - https://hermes-agent.nousresearch.com/docs/developer-guide/programmatic-integration
