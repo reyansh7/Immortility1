@@ -19,6 +19,7 @@ import httpx
 import pytest
 import uvicorn
 
+from immortility_broker import app as broker_app
 from immortility_broker import project_inspection as projects
 from immortility_broker.agent_bridge import TOOL_NAME
 from immortility_broker.app import create_app
@@ -67,6 +68,8 @@ def scripted_serve(
             hermes_0232_gateway=True,
             typed_tool_schemas_enabled=True,
             gateway_warmup_enabled=False,
+            # No Hermes install may be read: this fake must behave the same on any machine.
+            hermes_source=root / "no-hermes",
         )
         listener = socket.socket()
         listener.bind(("127.0.0.1", 0))
@@ -74,7 +77,10 @@ def scripted_serve(
         url = f"http://127.0.0.1:{listener.getsockname()[1]}"
         token = "b" * 40
         upstream = httpx.AsyncClient()
-        app = create_app(settings, token, url, client=upstream)
+        # The gateway below is fake, so the startup check for an installed Hermes is too.
+        with pytest.MonkeyPatch.context() as startup:
+            startup.setattr(broker_app, "runtime_check", lambda _: {"status": "available"})
+            app = create_app(settings, token, url, client=upstream)
         engine = app.state.engine
         supervisor = engine.supervisor
         supervisor.isolated_read = True
