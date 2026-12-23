@@ -9,7 +9,7 @@ It needs all of:
 
 1. A project folder chosen in the app (read access on).
 2. The local model enabled (`local-model.json`), served by the pinned runtime on `127.0.0.1:11434`.
-3. `local-file-answers.json` containing exactly `{"enabled": true}` in the data directory, read at startup.
+3. `local-file-answers.json` containing `{"enabled": true}` in the data directory, read at startup.
 4. The Hermes gateway setting (`hermes-gateway.json`) **not** enabled: file questions start their own isolated gateway and
    refuse to run beside it.
 
@@ -52,7 +52,7 @@ The label comes only from the stored final result, so it is the same after reloa
 - The local model server is trusted: its reported digest is checked, but a hostile program already listening on the model port
   could imitate it. The ordinary local chat has the same trust.
 - A new gateway per question makes each question slow. In the desktop app, three questions took 53, 67 and 52 seconds from
-  send to answer, of which 21 to 39 seconds came after the gateway was up.
+  send to answer, of which 21 to 35 seconds came after the gateway was up.
 
 ## Try it without touching the installed app
 

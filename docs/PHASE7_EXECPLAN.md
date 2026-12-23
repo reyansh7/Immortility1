@@ -84,9 +84,10 @@ with its worst-case call count.
 - [x] Question interpretation and operations
 - [x] Live smoke and desktop demonstration
 - [x] Independent reviews of the diff
-- [ ] Freeze, comparison once
-- [ ] Experience-learning slice (only if gates pass; promotion needs real owner approval, otherwise BLOCKED)
-- [ ] Final verification and reports
+- [x] Freeze (`56e2d71`)
+- [ ] Comparison once: interrupted by a restart at 117 of 144 results; BLOCKED
+- [ ] Experience-learning slice: BLOCKED, the gates have no verdict
+- [x] Final verification and [reports](PHASE7_EVALUATION_RESULTS.md)
 
 ## Amendment, 2026-12-22 (before the freeze, before any scored run)
 
