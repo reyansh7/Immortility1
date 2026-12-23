@@ -15,14 +15,15 @@ jobs:
         with:
           version: '0.12.10'
           python-version: '3.13'
-      - run: uv sync --frozen --extra voice
       # The MCP runtime is checked byte for byte, including python.exe, so its interpreter is exact.
+      # Installing it removes any other Python 3.13, so every environment is built on it, after it.
       - uses: actions/setup-python@v5
         id: reviewed-python
         with:
           python-version: '3.13.11'
           architecture: x64
           update-environment: false
+      - run: uv sync --frozen --extra voice --python "${{ steps.reviewed-python.outputs.python-path }}"
       - run: uv venv .venv-mcp --python "${{ steps.reviewed-python.outputs.python-path }}" --no-managed-python
       - run: >-
           uv pip sync --python .venv-mcp/Scripts/python.exe config/mcp-requirements.lock
